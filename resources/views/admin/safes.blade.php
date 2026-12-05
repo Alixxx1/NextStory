@@ -406,6 +406,7 @@
         }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
 

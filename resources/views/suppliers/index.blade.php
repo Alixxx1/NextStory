@@ -254,6 +254,8 @@
         }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link href="/vendor/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
 
@@ -283,7 +285,7 @@
             <div class="d-flex gap-2">
                 <button class="btn btn-success btn-action-top shadow-sm" id="btn-new-supplier"><i class="fas fa-plus-circle"></i> مورد جديد (F2)</button>
                 <button class="btn btn-primary btn-action-top" id="btn-edit-supplier" disabled><i class="fas fa-edit"></i> تعديل</button>
-                <button class="btn btn-outline-primary btn-action-top" id="btn-view-supplier-account" disabled><i class="fas fa-file-invoice-dollar"></i> كشف الحساب</button>
+                <button class="btn btn-outline-primary btn-action-top" id="btn-view-supplier-account" disabled><i class="fas fa-file-invoice-dollar"></i> كشف الحساب (Enter)</button>
                 <button class="btn btn-success btn-action-top" id="btn-pay-supplier" disabled><i class="fas fa-arrow-up"></i> دفع للمورد</button>
                 <button class="btn btn-info btn-action-top text-white" id="btn-collect-supplier" disabled><i class="fas fa-arrow-down"></i> تحصيل من المورد</button>
                 <button class="btn btn-danger btn-action-top" id="btn-delete-supplier" disabled><i class="fas fa-trash"></i> حذف (Del)</button>
@@ -417,6 +419,12 @@
                             <textarea class="form-control" id="supplier-notes" rows="4" maxlength="500" placeholder="ملاحظات داخلية عن المورد..."></textarea>
                         </div>
                     </div>
+                    @if (\App\Support\PartyLink::enabled())
+                    <label class="form-check fw-bold mt-2 p-2 ps-5 rounded" id="supplier-also-wrap" style="background:#f0faf4;border:1px solid #bfe5cd">
+                        <input class="form-check-input" type="checkbox" id="supplier-also-customer"> عميل ومورد (حساب واحد)
+                        <small class="d-block text-muted">بتشتري منه وبتبيع له؟ علّم هنا ويتسجل في العملاء كمان مربوط بنفس الحساب (رصيد صافي واحد)</small>
+                    </label>
+                    @endif
                 </div>
                 <div class="modal-footer justify-content-between">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
@@ -535,9 +543,10 @@
             $('#btn-pay-supplier, #btn-collect-supplier').prop('disabled', !editable);
         }
 
+        const PARTY = @json(\App\Support\PartyLink::enabled() ? DB::table('party_links')->pluck('customer_id', 'supplier_id') : (object) []); // مورد ← عميل (حساب موحّد)
         function renderSuppliers() {
             let query = normalize($('#supplier-search').val());
-            let visibleSuppliers = [cashSupplier, ...suppliers].filter(supplier => normalize([
+            let visibleSuppliers = suppliers.filter(supplier => normalize([
                 supplier.code,
                 supplier.company,
                 supplier.contact,
@@ -553,7 +562,7 @@
                 <tr class="supplier-row ${String(supplier.id) === String(selectedSupplierId) ? 'active-row' : ''}" data-supplier-id="${escapeHtml(supplier.id)}" tabindex="0">
                     <td class="en-digit text-muted">${index + 1}</td>
                     <td class="en-digit text-primary">${escapeHtml(supplier.code)}</td>
-                    <td class="fw-bold text-dark">${escapeHtml(supplier.company || supplier.contact)}</td>
+                    <td class="fw-bold text-dark">${escapeHtml(supplier.company || supplier.contact)}${PARTY[supplier.id] ? `<a class="pl-tag" href="/customers/party-statement?supplier=${escapeHtml(supplier.id)}" title="عميل ومورد (حساب واحد): كشف الحساب الموحّد">عميل ومورد</a>` : ''}</td>
                     <td>${escapeHtml(supplier.contact || '-')}</td>
                     <td class="en-digit">${escapeHtml(supplier.phone || '-')}</td>
                     <td>${escapeHtml(supplier.address || '-')}</td>
@@ -604,6 +613,7 @@
             editingSupplierId = supplier ? supplier.id : null;
             resetSupplierForm();
             $('#supplier-modal-title').text(supplier ? 'تعديل بيانات المورد' : 'إضافة مورد جديد');
+            $('#supplier-also-customer').prop('checked', false); $('#supplier-also-wrap').toggle(!supplier); // للمورد الجديد بس
             if (supplier) {
                 $('#supplier-code').val(supplier.code);
                 $('#supplier-company').val(supplier.company);
@@ -697,7 +707,8 @@
                 balanceType: $('#supplier-balance-type').val(),
                 taxNumber: englishDigits($('#supplier-tax-number').val().trim()),
                 taxCard: englishDigits($('#supplier-tax-card').val().trim()),
-                notes: $('#supplier-notes').val().trim()
+                notes: $('#supplier-notes').val().trim(),
+                alsoCustomer: $('#supplier-also-customer').is(':checked')
             };
 
             try {
@@ -823,15 +834,15 @@
             } else if (event.key === 'Delete' && selectedSupplier()) {
                 event.preventDefault();
                 $('#btn-delete-supplier').trigger('click');
-            } else if (event.key === 'Enter' && selectedSupplier()) {
+            } else if (event.key === 'Enter' && selectedSupplier()) { // Enter = كشف الحساب، والتعديل من زرار "تعديل"
                 event.preventDefault();
-                openSupplierForm(selectedSupplier());
+                $('#btn-view-supplier-account').trigger('click');
             }
         });
 
         window.exportToExcel = function() {
             let headings = ['م', 'كود', 'اسم الشركة / التاجر', 'اسم المسؤول', 'التليفون', 'العنوان', 'بداية التعامل', 'تاريخ آخر تعامل', 'عدد الفواتير', 'المشتريات الكلية', 'الحساب الحالي'];
-            let csvRows = [headings, ...[cashSupplier, ...suppliers].map((supplier, index) => [
+            let csvRows = [headings, ...suppliers.map((supplier, index) => [
                 index + 1,
                 supplier.code,
                 supplier.company || supplier.contact,
@@ -844,17 +855,7 @@
                 numberValue(supplier.purchases).toFixed(2),
                 `${supplier.balanceType === 'credit' ? 'علينا' : 'لنا'} / ${numberValue(supplier.balance).toFixed(2)}`
             ])];
-            let csv = '\uFEFF' + csvRows.map(row => row.map(value =>
-                `"${String(value == null ? '' : value).replace(/"/g, '""')}"`
-            ).join(',')).join('\r\n');
-            let link = document.createElement('a');
-            let url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-            link.href = url;
-            link.download = `suppliers-${new Date().toISOString().slice(0, 10)}.csv`;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            URL.revokeObjectURL(url);
+            NSExcel.save('الموردين', csvRows[0], csvRows.slice(1)).catch(err => Swal.fire('خطأ', err.message, 'error'));
         };
 
         window.printSuppliers = function() {
@@ -868,10 +869,18 @@
         };
 
         renderSuppliers();
-        fetchSuppliersFromDB();
+        // جاي من كشف الحساب (?edit=): يفتح كل بيانات المورد، والحفظ أو الإلغاء يرجّع للكشف
+        const editId = new URLSearchParams(location.search).get('edit');
+        Promise.resolve(fetchSuppliersFromDB()).then(() => {
+            const s = editId && suppliers.find(x => String(x.id) === editId && !x.isCash);
+            if (!s) return;
+            selectedSupplierId = String(s.id); openSupplierForm(s);
+            document.getElementById('supplierModal').addEventListener('hidden.bs.modal', () => location.replace(`/suppliers/show?supplier=${encodeURIComponent(s.id)}`), { once: true });
+        });
     });
     </script>
     @include('partials.page-print', ['page' => 'suppliers'])
+    <script src="/js/nextstore-excel.js"></script>
     <script src="/js/nextstore-nav.js"></script>
     <script src="/js/nextstore-alerts.js"></script>
 </body>

@@ -1,0 +1,86 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "nextstore-preview",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd public && set LICENSE_ENFORCE=false&& php -S 127.0.0.1:8010 ../server.php"
+      ],
+      "port": 8010
+    },
+    {
+      "name": "nextstore-8000",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd public && set LICENSE_ENFORCE=false&& php -S 127.0.0.1:8000 ../server.php"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "nextstore-hq-local",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd public && set HQ_ENABLED=true&& set LICENSE_ENFORCE=false&& set SESSION_COOKIE=ns_hq_session&& set DB_DATABASE=C:/xampp/NextStore/NextStore-saas/database/hq.sqlite&& php -S 127.0.0.1:8079 ../server.php"
+      ],
+      "port": 8079
+    },
+    {
+      "name": "nextstore-demo-8001",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd public && php -S 127.0.0.1:8001 ../server.php"
+      ],
+      "port": 8001
+    },
+    {
+      "name": "nextstore-hq-8078",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd public && set HQ_ENABLED=true&& set APP_DEBUG=false&& set LICENSE_ENFORCE=false&& set SESSION_COOKIE=ns_hq_session&& set DB_DATABASE=C:/xampp/NextStore/NextStore-saas/database/hq.sqlite&& php -S 127.0.0.1:8078 ../server.php"
+      ],
+      "port": 8078
+    },
+    {
+      "name": "ad-branch",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd public && set DB_DATABASE=C:/xampp/NextStore/NextStore-saas/marketing/ad-video/work/demo/demo.sqlite&& set NEXTSTORE_STORAGE_PATH=C:/xampp/NextStore/NextStore-saas/marketing/ad-video/work/demo/storage&& set CACHE_DRIVER=array&& set LICENSE_ENFORCE=false&& set APP_DEBUG=false&& set LICENSE_SERVER_URL=http://127.0.0.1:8014&& set SESSION_COOKIE=ns_ad_branch&& set NS_STATIC_CACHE=3600&& php -S 127.0.0.1:8013 ../server.php"
+      ],
+      "port": 8013
+    },
+    {
+      "name": "ad-hq",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd public && set DB_DATABASE=C:/xampp/NextStore/NextStore-saas/marketing/ad-video/work/demo/demo.sqlite&& set NEXTSTORE_STORAGE_PATH=C:/xampp/NextStore/NextStore-saas/marketing/ad-video/work/demo/storage&& set CACHE_DRIVER=array&& set LICENSE_ENFORCE=false&& set APP_DEBUG=false&& set HQ_ENABLED=true&& set SESSION_COOKIE=ns_ad_hq&& php -S 127.0.0.1:8014 ../server.php"
+      ],
+      "port": 8014
+    },
+    {
+      "name": "store-demo",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd public && set DB_DATABASE=C:/xampp/NextStore/NextStore-saas/marketing/ad-video/work/demo/demo.sqlite&& set NEXTSTORE_STORAGE_PATH=C:/xampp/NextStore/NextStore-saas/marketing/ad-video/work/demo/storage&& set CACHE_DRIVER=array&& set LICENSE_ENFORCE=false&& set APP_DEBUG=false&& set HQ_ENABLED=true&& set STORE_DOMAIN=localhost&& set SESSION_COOKIE=ns_ad_hq&& set WEB_MATCH=true&& php -S 127.0.0.1:8015 ../server.php"
+      ],
+      "port": 8015
+    },
+    {
+      "name": "taqwa-branch",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd public && set DB_DATABASE=C:/xampp/NextStore/NextStore-saas/marketing/ad-video/work/demo/taqwa-branch.sqlite&& set NEXTSTORE_STORAGE_PATH=C:/xampp/NextStore/NextStore-saas/marketing/ad-video/work/demo/taqwa-storage&& set CACHE_DRIVER=array&& set LICENSE_ENFORCE=false&& set APP_DEBUG=false&& set LICENSE_SERVER_URL=http://127.0.0.1:8015&& set SESSION_COOKIE=ns_taqwa_branch&& php -S 127.0.0.1:8016 ../server.php"
+      ],
+      "port": 8016
+    }
+  ]
+}

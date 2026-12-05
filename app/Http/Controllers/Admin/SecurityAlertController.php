@@ -16,6 +16,7 @@ class SecurityAlertController extends Controller
         'cart_price_edit' => ['تعديل سعر صنف بعد ما اتضرب في الفاتورة', 'warning'],
         'cart_cleared' => ['مسح الفاتورة المفتوحة بالكامل', 'danger'],
         'cart_abandoned' => ['خروج من شاشة البيع وفي الفاتورة أصناف لم تُحفظ', 'danger'],
+        'drawer_opened' => ['فتح الدرج من غير بيع (F11)', 'warning'],
     ];
 
     public function page()
@@ -39,8 +40,11 @@ class SecurityAlertController extends Controller
     /** التنبيهات اللي لسه المدير ما شافهاش */
     public function pending()
     {
-        if (!PosAuth::isManager()) return response()->json(['manager' => false, 'alerts' => []]);
-        return response()->json(['manager' => true, 'alerts' => $this->format(DB::table('security_alerts')->whereNull('seen_at')->orderBy('id')->limit(20)->get())]);
+        $lock = \App\Support\CountLock::current(); // جرد بقفل: بيظهر لكل المستخدمين
+        $print = \App\Http\Controllers\POS\RemotePrintController::pendingCount(request()); // فواتير موبايل مستنية الطباعة (الجهاز الرئيسي بس)
+        $site = PosAuth::can('pos.sales') || PosAuth::isManager() ? \App\Support\SiteOrders::fresh() : []; // طلبات جديدة من المتجر الإلكتروني
+        if (!PosAuth::isManager()) return response()->json(['manager' => false, 'alerts' => [], 'count_lock' => $lock, 'print' => $print, 'site' => $site]);
+        return response()->json(['manager' => true, 'count_lock' => $lock, 'print' => $print, 'site' => $site, 'license' => \App\Support\License::expiryNotice(), 'alerts' => $this->format(DB::table('security_alerts')->whereNull('seen_at')->orderBy('id')->limit(20)->get())]);
     }
 
     public function ack(Request $request)
@@ -59,6 +63,31 @@ class SecurityAlertController extends Controller
         if ($from = $request->query('from')) $q->where('created_at', '>=', $from . ' 00:00:00');
         if ($to = $request->query('to')) $q->where('created_at', '<=', $to . ' 23:59:59');
         return response()->json(['alerts' => $this->format($q->get())]);
+    }
+
+    /** أخطاء الصفحات (JS) ومشاكل واتساب من المتصفح ← أخطاء الفروع في لوحة المالك */
+    public function clientError(Request $r)
+    {
+        $d = $r->validate(['kind' => 'nullable|string|max:20', 'm' => 'required|string|max:600', 'w' => 'nullable|string|max:200']);
+        \App\Support\ErrorReport::record(in_array($d['kind'] ?? '', ['page', 'whatsapp'], true) ? $d['kind'] : 'page', $d['m'], (string) ($d['w'] ?? ''));
+        return response()->json(['ok' => true]);
+    }
+
+    /** F11 من أي صفحة غير البيع: للمدير بس، وبيرجع طابعة الجهاز ده (اللي متوصل بيها الدرج) + بيتسجل */
+    public function drawerOpen(Request $r)
+    {
+        if (!\App\Support\PosAuth::isManager()) return response()->json(['ok' => false, 'message' => 'فتح الدرج من الصفحة دي للمدير بس (الكاشير من شاشة البيع)'], 403);
+        \App\Support\SecurityAlert::raise('drawer_opened', 'فتح الدرج من غير بيع (F11)', ['الصفحة' => mb_substr((string) $r->input('page'), 0, 80)], null, null, 'warning');
+        return response()->json(['ok' => true, 'printer' => (string) (\App\Support\SystemSettings::all()['printer_primary'] ?? '')]);
+    }
+
+    /** اقتراح/مشكلة من نافذة "حول" ← طابور على الجهاز ← سيرفر المالك مع النبضة */
+    public function feedback(Request $r)
+    {
+        $d = $r->validate(['type' => 'required|in:' . implode(',', array_keys(\App\Support\Feedback::TYPES)), 'message' => 'required|string|min:5|max:2000',
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+\s٠-٩-]*$/u']], ['message.min' => 'اكتب التفاصيل (5 حروف على الأقل)', 'phone.regex' => 'رقم التليفون أرقام بس']);
+        $err = \App\Support\Feedback::add($d['type'], $d['message'], $d['phone'] ?? null);
+        return $err ? response()->json(['ok' => false, 'message' => $err], 429) : response()->json(['ok' => true]);
     }
 
     private function format($rows): array

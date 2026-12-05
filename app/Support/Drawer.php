@@ -19,7 +19,8 @@ class Drawer
         $sum = fn (string $table, string $column, callable $scope) => Schema::hasTable($table)
             ? Money::p(DB::table($table)->where($scope)->sum($column)) : 0;
 
-        $p = Money::p($shift->opening_cash ?? 0);
+        // العهدة اللي اتسلمت للكاشيرات في أول الوردية موجودة في الدرج
+        $p = Money::p($shift->opening_cash ?? 0) + (Schema::hasTable('shift_custody') ? Money::p(DB::table('shift_custody')->where('shift_id', $shift->id)->sum('amount')) : 0);
 
         // مبيعات نقدية مسجلة على الوردية (حتى لو أُلغيت لاحقاً، فالإلغاء يُخصم في وردية الإلغاء)
         $p += $sum('sales_invoices', 'paid_amount', fn ($q) => $q->where('shift_id', $shift->id)->where('payment_method', 'cash'));
@@ -39,10 +40,13 @@ class Drawer
         $p -= $sum('customer_transactions', 'amount', fn ($q) => $inWindow($q->whereNull('deleted_at')->where('type', 'refund')->where('payment_method', 'cash')));
 
         // مشتريات ومرتجعات ومدفوعات موردين من الدرج
-        $p -= $sum('purchase_invoices', 'paid', fn ($q) => $inWindow($q->whereNull('deleted_at')->where('source', 'drawer')->where('payment_method', '!=', 'credit')));
+        $p -= $sum('purchase_invoices', 'paid', fn ($q) => $inWindow($q->whereNull('deleted_at')->where('source', 'drawer'))); // الآجل المدفوع جزء منه بيطلع من الدرج برضه (paid = اللي اتدفع فعلاً)
         $p += $sum('purchase_returns', 'cash_refund', fn ($q) => $inWindow($q->whereNull('deleted_at')->where('source', 'drawer')));
         $p -= $sum('supplier_transactions', 'amount', fn ($q) => $inWindow($q->whereNull('deleted_at')->where('source', 'drawer')->where('type', 'payment')));
         $p += $sum('supplier_transactions', 'amount', fn ($q) => $inWindow($q->whereNull('deleted_at')->where('source', 'drawer')->where('type', 'collection')));
+
+        // نقدية سلّمها الكاشيرات للمدير أثناء الوردية (خرجت من الدرج ومش مصروف)
+        $p -= $sum('cash_handovers', 'amount', fn ($q) => $q->whereNull('deleted_at')->where('shift_id', $shift->id));
 
         // مصروفات من الدرج
         $p -= $sum('expenses', 'amount', fn ($q) => $inWindow($q->whereNull('deleted_at')->where('source', 'الدرج')));

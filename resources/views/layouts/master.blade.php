@@ -9,6 +9,7 @@
     <link href="/vendor/fonts/fonts.css" rel="stylesheet">
     <link rel="stylesheet" href="/vendor/bootstrap/bootstrap.rtl.min.css">
     <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/css/nextstore-pass.css">
     <script src="/vendor/sweetalert2/sweetalert2.all.min.js"></script>
 
     <style>
@@ -54,20 +55,7 @@
             direction: ltr;
             text-decoration: none;
         }
-        .saas-brand::before {
-            content: "\f54e";
-            display: grid;
-            width: 30px;
-            height: 30px;
-            margin-right: 8px;
-            place-items: center;
-            border-radius: 8px;
-            background: linear-gradient(145deg, #25c77a, #119744);
-            color: #fff;
-            font-family: "Font Awesome 6 Free";
-            font-size: 14px;
-            font-weight: 900;
-        }
+        .saas-brand::before { content: ""; width: 30px; height: 30px; margin-right: 8px; border-radius: 8px; background: url(/brand/logo-64.png) center / cover; flex: none; }
         .saas-brand span { color: #ffc857; }
 
         .nav-item-wrapper { position: relative; flex: 0 0 auto; }
@@ -98,6 +86,9 @@
             font-weight: 900;
         }
 
+        .nav-item-title.nav-direct { text-decoration: none; }
+        .nav-item-title.nav-direct::after { display: none; }
+        .nav-item-wrapper:nth-of-type(10) { --nav-accent: #94a3b8; --nav-tint: rgba(148, 163, 184, .15); }
         .nav-item-wrapper:nth-of-type(1) { --nav-accent: #4ade80; --nav-tint: rgba(74, 222, 128, .14); }
         .nav-item-wrapper:nth-of-type(2) { --nav-accent: #55c8fa; --nav-tint: rgba(54, 169, 226, .14); }
         .nav-item-wrapper:nth-of-type(3) { --nav-accent: #ffbd59; --nav-tint: rgba(255, 189, 89, .14); }
@@ -133,6 +124,9 @@
         .nav-item-title { padding: 6px clamp(5px, .7vw, 10px); font-size: clamp(11.5px, .95vw, 13px); }
         @media (max-width: 1800px) { .web-sync-pill-btn span { display: none; } .web-sync-pill-btn { padding: 6px 10px; } }
         @media (max-width: 1700px) { .top-menubar { gap: 0; padding-inline: 6px; } .nav-item-title { padding-inline: 5px; gap: 3px; } .nav-item-title::after { display: none; } } @media (max-width: 1700px) { .nav-item-title i:not(.fa-chevron-down) { display: none; } .saas-brand { font-size: 17px; padding-inline: 8px; } }
+        .cloud-pill { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; background: transparent; border: 1px solid rgba(148, 163, 184, .45); color: #94a3b8; padding: 5px 12px; border-radius: 999px; font: 800 12px Arial, sans-serif; cursor: pointer; margin-inline-start: 6px; }
+        .cloud-pill.on { border-color: rgba(212, 160, 23, .7); color: #f5c518; }
+        .cloud-pill:not(.on) i { color: #64748b; }
         .soon-badge {
             background: #f59e0b;
             color: #0f172a;
@@ -345,22 +339,6 @@
             background-color: #dce3ea;
         }
 
-        .mgr-auth-window {
-            border: 2px solid #17283d;
-            border-radius: 8px;
-            background: #f1f5f9;
-        }
-        .mgr-auth-header {
-            background: #ffffff;
-            border-bottom: 1px solid #cbd5e1;
-            padding: 8px 14px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-weight: 900;
-            font-size: 13.5px;
-        }
-
         /* كروت نافذة صلاحيات المدير (نسخ احتياطي / استعادة / تصفير النظام) */
         .mgr-power-card {
             border: 1.5px solid #cbd5e1;
@@ -381,6 +359,7 @@
         .mgr-power-card.restore-card { border-top: 4px solid #0284c7; }
         .mgr-power-card.reset-card { border-top: 4px solid #dc2626; background: #fffafa; }
     </style>
+    <link rel="stylesheet" href="/css/nextstore-shell.css?v={{ @filemtime(public_path('css/nextstore-shell.css')) }}">
 </head>
 <body>
 
@@ -442,6 +421,7 @@
             <ul class="custom-dropdown-menu">
                 <li><a class="custom-dropdown-item fw-bold text-success" href="/pos/sales" data-perm="pos.sales" data-perm-title="شاشة البيع"><i class="fas fa-desktop text-success"></i> شاشة البيع (F2)</a></li>
                 <li><a class="custom-dropdown-item fw-bold" href="/orders/archive" data-perm="orders.archive" data-perm-title="سجل وأرشيف الطلبات"><i class="fas fa-list-alt text-primary"></i> أرشيف الطلبات</a></li>
+                <li><a class="custom-dropdown-item fw-bold" href="/sales/offers" data-perm="inventory.items" data-perm-title="العروض والخصومات"><i class="fas fa-tags text-success"></i> العروض</a></li>
                 <div class="custom-dropdown-divider"></div>
                 <li><a class="custom-dropdown-item" href="/returns/log" data-perm="returns.log" data-perm-title="سجل المرتجعات"><i class="fas fa-clipboard-list"></i> سجل المرتجعات</a></li>
                 <li><a class="custom-dropdown-item" href="#" id="open-sales-return" data-perm="pos.returns" data-perm-title="عمل مرتجع مبيعات"><i class="fas fa-undo"></i> مرتجع مبيعات</a></li>
@@ -455,7 +435,7 @@
             </div>
             <ul class="custom-dropdown-menu">
                 <li><a class="custom-dropdown-item" href="/purchases/create" data-perm="purchases.manage" data-perm-title="إضافة فاتورة مشتريات"><i class="fas fa-cart-plus"></i> إضافة فاتورة مشتريات</a></li>
-                <li><a class="custom-dropdown-item" href="/purchases/log" data-perm="purchases.manage" data-perm-title="سجل المشتريات"><i class="fas fa-file-invoice"></i> سجل المشتريات</a></li>
+                <li><a class="custom-dropdown-item" href="/purchases/invoices" data-perm="purchases.manage" data-perm-title="سجل فواتير المشتريات"><i class="fas fa-file-invoice"></i> سجل فواتير المشتريات</a></li>
                 <div class="custom-dropdown-divider"></div>
                 <li><a class="custom-dropdown-item" href="/returns/suppliers" data-perm="purchases.manage" data-perm-title="سجل مرتجعات الموردين"><i class="fas fa-clipboard-list"></i> سجل مرتجعات الموردين</a></li>
                 <li><a class="custom-dropdown-item" href="/returns/suppliers/create" data-perm="purchases.manage" data-perm-title="عمل مرتجع مورد"><i class="fas fa-undo-alt"></i> عمل مرتجع مورد</a></li>
@@ -470,6 +450,7 @@
             <ul class="custom-dropdown-menu">
                 <li><a class="custom-dropdown-item" href="/inventory/items" data-perm="inventory.items" data-perm-title="أصناف المخزن"><i class="fas fa-boxes"></i> أصناف المخزن</a></li>
                 <li><a class="custom-dropdown-item" href="/inventory/categories" data-perm="inventory.categories" data-perm-title="التصنيفات"><i class="fas fa-sitemap"></i> التصنيفات</a></li>
+                <li><a class="custom-dropdown-item" href="/inventory/categories/assign" data-perm="inventory.categories" data-perm-title="توزيع الأصناف على التصنيفات"><i class="fas fa-right-left"></i> توزيع الأصناف على التصنيفات</a></li>
                 <li><a class="custom-dropdown-item" href="/inventory/units" data-perm="inventory.categories" data-perm-title="وحدات القياس"><i class="fas fa-ruler-combined"></i> وحدات القياس</a></li>
                 <div class="custom-dropdown-divider"></div>
                 <li><a class="custom-dropdown-item" href="/inventory/movement" data-perm="inventory.movement" data-perm-title="حركة الأصناف"><i class="fas fa-border-all"></i> حركة الأصناف</a></li>
@@ -557,8 +538,10 @@
             </div>
             <ul class="custom-dropdown-menu">
                 <li><a class="custom-dropdown-item fw-bold" href="/reports/shift" data-perm="reports.shift" data-perm-title="ملخص الوردية"><i class="fas fa-clock text-primary"></i> ملخص الوردية</a></li>
+                <li><a class="custom-dropdown-item fw-bold" href="/reports/cash-counts" data-perm="reports.shift" data-perm-title="عجز وزيادة الكاشير"><i class="fas fa-scale-balanced text-danger"></i> عجز وزيادة الكاشير</a></li>
                 <li><a class="custom-dropdown-item" href="/reports/comprehensive?tab=profits" data-perm="reports.comprehensive" data-perm-title="تقرير الدخل"><i class="fas fa-sack-dollar text-success"></i> تقرير الدخل</a></li>
                 <li><a class="custom-dropdown-item fw-bold" href="/reports/comprehensive?tab=sales" data-perm="reports.comprehensive" data-perm-title="التقرير الشامل"><i class="fas fa-chart-pie text-warning"></i> تقرير شامل (تلخيص)</a></li>
+                <li><a class="custom-dropdown-item fw-bold" href="/reports/period" data-perm="reports.comprehensive" data-perm-title="تقرير الفترة"><i class="fas fa-scale-unbalanced text-success"></i> تقرير الفترة (كسبت ولا خسرت)</a></li>
                 <li><a class="custom-dropdown-item" href="/reports/comprehensive?tab=customers" data-perm="reports.comprehensive" data-perm-title="ملخص الحسابات"><i class="fas fa-scale-balanced text-info"></i> ملخص الحسابات (الوضع الحالي)</a></li>
                 <div class="custom-dropdown-divider"></div>
                 <li><a class="custom-dropdown-item" href="/reports/comprehensive?tab=website" data-perm="reports.comprehensive" data-perm-title="تقارير الموقع أونلاين"><i class="fas fa-globe text-primary"></i> تقارير الموقع والأرباح أونلاين</a></li>
@@ -613,7 +596,7 @@
                 <li><a class="custom-dropdown-item fw-bold" href="/admin/shifts-log" data-perm="admin.shifts" data-perm-title="سجل الورديات"><i class="fas fa-business-time text-warning"></i> سجل الورديات</a></li>
                 <li><a class="custom-dropdown-item fw-bold" href="/admin/security-alerts"><i class="fas fa-shield-halved text-danger"></i> التنبيهات الأمنية</a></li>
                 <li><a class="custom-dropdown-item fw-bold" href="/license/status"><i class="fas fa-key"></i> الاشتراك والتفعيل</a></li>
-                <li><a class="custom-dropdown-item fw-bold" href="/admin/remote-vouchers"><i class="fas fa-mobile-screen"></i> سندات الموبايل المعلقة</a></li>
+                <li><a class="custom-dropdown-item fw-bold" href="/admin/remote-vouchers"><i class="fas fa-mobile-screen"></i> عمليات الموقع</a></li>
                 <li><a class="custom-dropdown-item fw-bold" href="/admin/login-log" data-perm="admin.login_log" data-perm-title="سجل دخول المستخدمين"><i class="fas fa-clock-rotate-left text-info"></i> سجل دخول المستخدمين</a></li>
                 <div class="custom-dropdown-divider"></div>
                 <li><a class="custom-dropdown-item fw-bold" href="/admin/safes" data-perm="admin.safes" data-perm-title="إدارة الخزائن"><i class="fas fa-vault text-success"></i> إدارة الخزائن</a></li>
@@ -647,16 +630,19 @@
                     </ul>
                 </li>
 
-                <div class="custom-dropdown-divider"></div>
-                <li><a class="custom-dropdown-item fw-bold" href="/settings" data-perm="settings.manage" data-perm-title="الإعدادات العامة"><i class="fas fa-sliders-h text-primary"></i> الإعدادات</a></li>
             </ul>
         </div>
 
-        <button type="button" class="web-sync-pill-btn" data-bs-toggle="modal" data-bs-target="#websiteSyncSoonModal">
-            <i class="fas fa-globe"></i>
-            <span>ربط الموقع الإلكتروني</span>
-            <span class="soon-badge">قريباً</span>
+        <div class="nav-item-wrapper">
+            <a class="nav-item-title nav-direct" href="/settings" data-perm="settings.manage" data-perm-title="الإعدادات العامة"><i class="fas fa-sliders-h"></i>الإعدادات</a>
+        </div>
+
+        <a href="/site" class="site-pill" data-perm="pos.sales" data-perm-title="الموقع" title="طلبات الموقع وإعداداته"><i class="fas fa-globe"></i><span>الموقع</span><b data-site-count hidden></b></a>
+        @php $cloudPro = \App\Support\CloudSync::enabled(); @endphp
+        <button type="button" class="cloud-pill {{ $cloudPro ? 'on' : '' }}" data-bs-toggle="modal" data-bs-target="#cloudProModal" title="{{ $cloudPro ? 'Cloud Pro مفعّل' : 'Cloud Pro مش مفعّل' }}">
+            <i class="fas fa-star"></i><span>Cloud Pro</span>
         </button>
+        <button type="button" class="cloud-pill" onclick="NSAbout.open()" title="حول NextStore والدعم الفني"><i class="fas fa-circle-info"></i><span>حول</span></button>
     </div>
 
     <!-- 2. شريط الأدوات السريع المكبّر -->
@@ -745,41 +731,23 @@
     <!-- ========================================================================= -->
     <!-- مودال 1: نافذة "فحص صلاحيات المدير" -->
     <!-- ========================================================================= -->
-    <div class="modal fade" id="managerAuthModal" tabindex="-1" aria-hidden="true">
+    <div class="modal fade ns-pass" id="managerAuthModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <form class="modal-content mgr-auth-window shadow-lg" id="manager-auth-form">
-                <div class="mgr-auth-header">
-                    <div>
-                        <span class="badge bg-danger me-1">POS</span>
-                        <span>- فحص صلاحيات المدير -</span>
+            <form class="modal-content" id="manager-auth-form">
+                <div class="modal-body">
+                    <div class="ps-ico"><i class="fas fa-lock"></i></div>
+                    <h6 class="ps-title">دخّل باسورد المدير</h6>
+                    <div class="ps-sub" id="mgr-auth-permission-title"></div>
+                    <input type="password" class="form-control" id="mgr-auth-password-input" required autocomplete="off">
+                    <div id="shift-close-drawer-box" class="ps-drawer d-none">
+                        <label class="d-block">المبلغ اللي في الدرج دلوقتي (ج.م)</label>
+                        <input type="text" inputmode="decimal" class="form-control" id="shift-close-drawer-amount" value="0">
                     </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <div class="ps-err d-none" id="mgr-auth-error"></div>
                 </div>
-                <div class="modal-body p-4 text-end">
-                    <h6 class="fw-bold text-dark mb-2" id="mgr-auth-permission-title">-- صلاحية تغيير الوردية ---</h6>
-                    <p class="fw-bold text-secondary mb-2">أدخل كلمة مرور المدير:</p>
-                    <div class="d-flex align-items-center gap-2 mb-3">
-                        <label class="fw-bold small text-nowrap">كلمة المرور:</label>
-                        <input type="password" class="form-control form-control-lg text-center fw-bold" id="mgr-auth-password-input" required placeholder="أدخل كلمة مرور المدير (123)" autocomplete="off">
-                    </div>
-
-                    <div id="shift-close-drawer-box" class="p-3 bg-warning-subtle border border-warning rounded-3 mb-3 d-none">
-                        <label class="form-label fw-bold text-dark mb-1">
-                            <i class="fas fa-cash-register text-success me-1"></i> أدخل المبلغ الفعلي الموجود في الدرج الآن (ج.م):
-                        </label>
-                        <input type="text" inputmode="decimal" class="form-control form-control-lg text-center fw-bold fs-4 text-success" id="shift-close-drawer-amount" value="0">
-                    </div>
-
-                    <div class="alert alert-danger py-2 small fw-bold d-none" id="mgr-auth-error"></div>
-
-                    <div class="d-flex justify-content-center gap-3 mt-3">
-                        <button type="submit" class="btn btn-light border-2 border-primary fw-bold px-4 py-2">
-                            <i class="fas fa-key text-warning me-1"></i> تصريح
-                        </button>
-                        <button type="button" class="btn btn-light border fw-bold px-4 py-2" data-bs-dismiss="modal">
-                            <i class="fas fa-times-circle text-secondary me-1"></i> إلغاء الأمر
-                        </button>
-                    </div>
+                <div class="ps-foot">
+                    <button type="submit" class="btn ps-ok">تأكيد</button>
+                    <button type="button" class="btn ps-no" data-bs-dismiss="modal">إلغاء</button>
                 </div>
             </form>
         </div>
@@ -915,6 +883,28 @@
         </div>
     </div>
 
+    <div class="modal fade ns-pass" id="cloudProModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" style="max-width:420px">
+            <div class="modal-content">
+                <div class="modal-body">
+                    <div class="ps-ico" style="color:{{ $cloudPro ? '#d4a017' : '#94a3b8' }}"><i class="fas fa-star"></i></div>
+                    <h6 class="ps-title">Cloud Pro {{ $cloudPro ? 'مفعّل' : 'مش مفعّل' }}</h6>
+                    @if ($cloudPro)
+                    <div class="ps-sub">داتا المحل بتترفع للسحابة كل دقيقتين، وصاحب المحل بيتابع من موبايله.</div>
+                    <table class="table table-sm text-end mb-0" style="font-size:13px">
+                        <tr><td class="text-muted">كود المتجر</td><td class="en-digit fw-bold" style="font-size:11px">{{ $cloudPro['store_uuid'] ?? '-' }}</td></tr>
+                        <tr><td class="text-muted">آخر رفع</td><td class="en-digit fw-bold">{{ \App\Support\SystemSettings::get('cloud_last_sync') ?: 'لسه' }}</td></tr>
+                        <tr><td class="text-muted">صفحة صاحب المحل</td><td class="en-digit fw-bold" style="font-size:11px">{{ rtrim((string) config('license.server'), '/') }}/cloud</td></tr>
+                    </table>
+                    @else
+                    <div class="ps-sub" style="min-height:0">تابع محلك وفروعك من موبايلك: المبيعات والأرباح والمخزن والمصروفات وحساب كل كاشير، وتحصيل من العملاء عن بُعد. كلّم الدعم عشان تشترك.</div>
+                    @endif
+                </div>
+                <div class="ps-foot"><button type="button" class="btn ps-no" data-bs-dismiss="modal">إغلاق</button></div>
+            </div>
+        </div>
+    </div>
+
     <script src="/vendor/jquery/jquery-3.6.0.min.js"></script>
     <script src="/vendor/bootstrap/bootstrap.bundle.min.js"></script>
     <script>
@@ -979,7 +969,7 @@
                 pendingCallback = callback;
                 pendingPermissionKey = permissionKey;
 
-                mgrTitle.textContent = `-- ${titleText} ---`;
+                mgrTitle.textContent = titleText || '';
                 mgrPassInput.value = '';
                 mgrErr.classList.add('d-none');
                 drawerBox.classList.add('d-none');
@@ -1104,29 +1094,34 @@
                 });
             });
 
-            // 3. تصفير النظام بالكامل (Zero Reset)
-            document.getElementById('btnUiZeroResetSystem')?.addEventListener('click', function () {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'تأكيد تصفير النظام بالكامل (Zero Reset)',
-                    html: `
-                        <div class="text-end small fw-bold">
-                            <p class="text-danger mb-2">تحذير هام: هذه العملية ستقوم بـ:</p>
-                            <ul class="text-secondary mb-2">
-                                <li>مسح كافة الفواتير والمبيعات والمشتريات والمرتجعات والمصروفات.</li>
-                                <li>تصفير أرصدة جميع الأصناف والعملاء والموردين والخزائن (ترجع 0).</li>
-                                <li>الإبقاء على أسماء الأصناف والتصنيفات والعملاء والموردين والمستخدمين كما هم.</li>
-                            </ul>
-                            <p class="text-dark m-0">ننصح بتحميل نسخة احتياطية قبل التصفير. هل تريد المتابعة؟</p>
-                        </div>
-                    `,
-                    showCancelButton: true,
-                    confirmButtonColor: '#dc2626',
-                    confirmButtonText: 'نعم، تصفير النظام الآن',
-                    cancelButtonText: 'إلغاء'
-                }).then(async (result) => {
-                    if (!result.isConfirmed) return;
+            // تنبيهات SweetAlert اللي بتتفتح من جوه مودال بوتستراب: مصيدة الفوكس بتاعته كانت بتسحب الفوكس من خانة الباسورد
+            if (window.Swal && window.bootstrap && !Swal.__nsTrap) {
+                Swal.__nsTrap = true;
+                const trap = on => document.querySelectorAll('.modal.show').forEach(m => { const t = bootstrap.Modal.getInstance(m)?._focustrap; if (t) on ? t.activate() : t.deactivate(); });
+                const fire = Swal.fire.bind(Swal);
+                Swal.fire = (...a) => { trap(false); const p = fire(...a); p.finally(() => setTimeout(() => { if (!Swal.isVisible()) trap(true); }, 0)); return p; };
+            }
 
+            // 3. تصفير النظام بالكامل (Zero Reset)
+            document.getElementById('btnUiZeroResetSystem')?.addEventListener('click', async function () {
+                // 1) نوع التصفير + تحذير + باسورد المدير، 2) تأكيد أخير بالباسورد تاني
+                const r1 = await Swal.fire({
+                    icon: 'warning', title: 'تصفير البرنامج',
+                    html: `<div class="text-end small fw-bold">
+                        <label class="d-flex gap-2 align-items-start mb-2"><input type="radio" name="zmode" value="zero" checked> <span>تصفير الحركات: مسح الفواتير والمشتريات والمرتجعات والمصروفات وتصفير الأرصدة، والأصناف والعملاء والموردين بيفضلوا.</span></label>
+                        <label class="d-flex gap-2 align-items-start mb-2 text-danger"><input type="radio" name="zmode" value="full"> <span>مسح كل حاجة: الأصناف والعملاء والموردين والعروض والموظفين كمان، والبرنامج يرجع جديد (المستخدمين والإعدادات بس اللي بيفضلوا).</span></label>
+                        <p class="text-dark mb-1">خد نسخة احتياطية الأول. العملية دي ما ينفعش ترجع فيها.</p></div>`,
+                    input: 'password', inputPlaceholder: 'باسورد المدير', showCancelButton: true, confirmButtonColor: '#dc2626', confirmButtonText: 'متابعة', cancelButtonText: 'إلغاء',
+                    preConfirm: v => v ? { pass: v, mode: document.querySelector('[name=zmode]:checked').value } : Swal.showValidationMessage('دخّل باسورد المدير')
+                });
+                if (!r1.isConfirmed) return;
+                const full = r1.value.mode === 'full';
+                const r2 = await Swal.fire({ icon: 'error', title: full ? 'متأكد؟ كل الداتا هتتمسح' : 'متأكد من تصفير الحركات والأرصدة؟', text: 'دخّل باسورد المدير تاني للتأكيد',
+                    input: 'password', showCancelButton: true, confirmButtonColor: '#dc2626', confirmButtonText: full ? 'امسح كل حاجة' : 'صفّر الآن', cancelButtonText: 'إلغاء',
+                    preConfirm: v => v || Swal.showValidationMessage('دخّل الباسورد تاني') });
+                if (!r2.isConfirmed) return;
+                const resetBody = JSON.stringify({ password: r1.value.pass, password2: r2.value, mode: r1.value.mode });
+                {
                     Swal.fire({
                         title: 'جاري تصفير الأرصدة والحركات...',
                         allowOutsideClick: false,
@@ -1140,7 +1135,8 @@
                                 'Content-Type': 'application/json',
                                 'Accept': 'application/json',
                                 'X-CSRF-TOKEN': csrfToken
-                            }
+                            },
+                            body: resetBody
                         });
                         const data = await res.json().catch(() => ({}));
                         if (!res.ok || !data.ok) {
@@ -1163,7 +1159,7 @@
                     } catch (err) {
                         Swal.fire('خطأ', err.message, 'error');
                     }
-                });
+                }
             });
 
             // زر تقفيل وتغيير الوردية
@@ -1192,7 +1188,7 @@
                     });
                     const data = await res.json().catch(() => ({}));
                     if (!res.ok || !data.ok) {
-                        mgrErr.textContent = data.message || 'كلمة مرور المدير غير صحيحة!';
+                        mgrErr.textContent = data.message || 'باسورد المدير غلط';
                         mgrErr.classList.remove('d-none');
                         return;
                     }
@@ -1351,7 +1347,12 @@
             });
         })();
     </script>
+    <script src="/js/nextstore-datepicker.js"></script>
     <script src="/js/nextstore-nav.js"></script>
     <script src="/js/nextstore-alerts.js"></script>
+    <script src="/js/nextstore-wa-app.js"></script>
+    @include('partials.about')
+    <script src="/js/nextstore-drafts.js"></script>
+    <script>try { if (!sessionStorage.getItem('ns.draftsSeen')) { sessionStorage.setItem('ns.draftsSeen', 1); setTimeout(() => NSDrafts.prompt(), 600); } } catch (e) { }</script>
 </body>
 </html>

@@ -1,0 +1,4 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>مفيش صلاحية</title>
+<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#e9edf2;font-family:Cairo,Tahoma,sans-serif;color:#17283d}div{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:28px 34px;text-align:center;max-width:420px}h1{font-size:19px;margin:0 0 8px}p{margin:0 0 18px;color:#64748b;font-weight:700;line-height:1.8}a{display:inline-block;background:#119744;color:#fff;text-decoration:none;font-weight:800;border-radius:7px;padding:9px 22px}</style></head>
+<body><div><h1>الصفحة دي محتاجة صلاحية</h1><p>حسابك مش مسموح له يفتحها.@unless (config('license.hq_enabled')) ادخلها من القائمة وهتطلب باسورد المدير.@endunless</p><a href="/">رجوع للرئيسية</a></div></body></html>

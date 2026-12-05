@@ -318,6 +318,7 @@
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
     <link rel="stylesheet" href="/css/nextstore-employees.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp emp-page">
 
@@ -353,151 +354,53 @@
             <form id="employeeForm" class="form-scroll-body" autocomplete="off">
                 <input type="hidden" id="editingEmpId" value="">
 
-                <!-- 1. البيانات الشخصية والرقم القومي وحساب السن -->
                 <div class="section-card">
-                    <div class="section-card-title">
-                        <i class="fa-solid fa-user-check" style="color:var(--ns-green);"></i>
-                        <span>البيانات الشخصية والرقم القومي (يستخرج تاريخ الميلاد والسن تلقائياً)</span>
-                    </div>
-
-                    <div class="grid-4">
-                        <div class="field-box">
-                            <label>كود الموظف</label>
-                            <input type="text" id="empCodeInput" class="ns-input en-digit" value="{{ $initialNextCode ?? 'EMP-001' }}" readonly style="background:#e2e8f0; text-align:center;">
-                        </div>
-                        <div class="field-box">
-                            <label>اسم الموظف الثلاثي <span style="color:var(--ns-danger)">*</span></label>
-                            <input type="text" id="empNameInput" class="ns-input" placeholder="اكتب اسم الموظف بالكامل..." required autofocus>
-                        </div>
-                        <div class="field-box">
-                            <label>الرقم القومي (14 رقم)</label>
-                            <input type="text" id="empNationalIdInput" class="ns-input en-digit" maxlength="14" placeholder="مثال: 2980515..." style="text-align:center;">
-                        </div>
-                        <div class="field-box">
-                            <label>تاريخ الميلاد</label>
-                            <input type="date" id="empBirthDateInput" class="ns-input en-digit">
-                        </div>
-                        <div class="field-box">
-                            <label>السن الحالي</label>
-                            <div class="age-badge-box" id="empAgeDisplay">-- سنة</div>
-                        </div>
-                    </div>
-
-                    <div class="grid-3">
-                        <div class="field-box">
-                            <label>رقم تليفون الموظف <span style="color:var(--ns-danger)">*</span></label>
-                            <input type="tel" id="empPhoneInput" class="ns-input en-digit" placeholder="01xxxxxxxxx" required style="text-align:center;">
-                        </div>
-                        <div class="field-box">
-                            <label>رقم تليفون للطوارئ (والده / قريب / مسؤول آخر)</label>
-                            <input type="tel" id="empEmergencyPhoneInput" class="ns-input en-digit" placeholder="رقم شخص قريب للرجوع إليه..." style="text-align:center;">
-                        </div>
-                        <div class="field-box">
-                            <label>صلة القرابة / اسم صاحب الرقم</label>
-                            <input type="text" id="empEmergencyRelationInput" class="ns-input" placeholder="مثال: والده / أخوه / قريب...">
-                        </div>
-                    </div>
-
-                    <div class="grid-2">
-                        <div class="field-box">
-                            <label>العنوان بالتفصيل</label>
-                            <input type="text" id="empAddressInput" class="ns-input" placeholder="عنوان السكن الحالي...">
-                        </div>
-                        <div class="field-box">
-                            <label>ملاحظات إدارية</label>
-                            <input type="text" id="empNotesInput" class="ns-input" placeholder="أي ملاحظات خاصة بالموظف...">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 2. الوظيفة والراتب وساعات العمل (8 / 10 / 12 ساعة أو يدوي <= 12) -->
-                <div class="section-card">
-                    <div class="section-card-title">
-                        <i class="fa-solid fa-money-check-dollar" style="color:var(--ns-info);"></i>
-                        <span>الوظيفة والراتب الشهري وحساب اليومية والساعة (يقسم على 30 يوم)</span>
-                    </div>
-
-                    <div class="grid-3">
-                        <div class="field-box">
-                            <label>المسمى الوظيفي</label>
-                            <select id="empJobTitleSelect" class="ns-select">
+                    <div class="emp-basic">
+                        <div class="field-box"><label>الكود</label><input type="text" id="empCodeInput" class="ns-input en-digit" value="{{ $initialNextCode ?? 'EMP-001' }}" readonly style="background:#f3f5f8; text-align:center;"></div>
+                        <div class="field-box"><label>الاسم <span style="color:var(--ns-danger)">*</span></label><input type="text" id="empNameInput" class="ns-input" placeholder="اسم الموظف" required autofocus></div>
+                        <div class="field-box"><label>التليفون <span style="color:var(--ns-danger)">*</span></label><input type="tel" id="empPhoneInput" class="ns-input en-digit" placeholder="01xxxxxxxxx" required style="text-align:center;"></div>
+                        <div class="field-box"><label>الوظيفة</label><select id="empJobTitleSelect" class="ns-select">
                                 <option value="كاشير">كاشير</option>
                                 <option value="مندوب توصيل (دليفري)">مندوب توصيل (دليفري)</option>
                                 <option value="مسؤول مخزن وتحضير">مسؤول مخزن وتحضير</option>
                                 <option value="بائع / خدمة عملاء">بائع / خدمة عملاء</option>
                                 <option value="مدير فرع">مدير فرع</option>
                                 <option value="عامل نظافة / خدمات">عامل نظافة / خدمات</option>
-                            </select>
-                        </div>
-
-                        <div class="field-box">
-                            <label>الوردية الأساسية</label>
-                            <select id="empShiftSelect" class="ns-select">
+                            </select></div>
+                        <div class="field-box"><label>الوردية</label><select id="empShiftSelect" class="ns-select">
                                 <option value="الوردية الصباحية">الوردية الصباحية</option>
                                 <option value="الوردية المسائية">الوردية المسائية</option>
                                 <option value="شيفت كامل">شيفت كامل</option>
-                            </select>
-                        </div>
-
-                        <div class="field-box">
-                            <label>تاريخ استلام العمل</label>
-                            <input type="date" id="empHireDateInput" class="ns-input en-digit" value="{{ now()->format('Y-m-d') }}">
-                        </div>
+                            </select></div>
+                        <div class="field-box"><label>تاريخ الاستلام</label><input type="date" id="empHireDateInput" class="ns-input en-digit" value="{{ now()->format('Y-m-d') }}"></div>
+                        <div class="field-box"><label>الراتب الشهري <span style="color:var(--ns-danger)">*</span></label><input type="text" inputmode="decimal" id="empBaseSalaryInput" class="ns-input en-digit" placeholder="0" required style="font-size:16px; text-align:center; border-color:var(--ns-green);"></div>
+                        <div class="field-box"><label>ساعات اليوم</label><div class="hours-selector-wrap"><button type="button" class="hour-preset-btn active" data-hours="8">8</button><button type="button" class="hour-preset-btn" data-hours="10">10</button><button type="button" class="hour-preset-btn" data-hours="12">12</button><input type="text" id="empWorkHoursInput" class="ns-input en-digit" value="8" style="width:60px; text-align:center;" title="عدد الساعات يدوياً (12 بالكتير)"></div></div>
                     </div>
-
-                    <div class="grid-2">
-                        <div class="field-box">
-                            <label>الراتب الشهري الأساسي (ج.م) <span style="color:var(--ns-danger)">*</span></label>
-                            <input type="text" inputmode="decimal" id="empBaseSalaryInput" class="ns-input en-digit" placeholder="مثال: 6000" required style="font-size:16px; text-align:center; border-color:var(--ns-green);">
-                        </div>
-
-                        <div class="field-box">
-                            <label>عدد ساعات العمل اليومية (8 أو 10 أو 12 ساعة أو يدوي بحد أقصى 12)</label>
-                            <div class="hours-selector-wrap">
-                                <button type="button" class="hour-preset-btn active" data-hours="8">8 ساعات</button>
-                                <button type="button" class="hour-preset-btn" data-hours="10">10 ساعات</button>
-                                <button type="button" class="hour-preset-btn" data-hours="12">12 ساعة</button>
-                                <input type="text" id="empWorkHoursInput" class="ns-input en-digit" value="8" style="width:85px; text-align:center;" title="أدخل عدد الساعات يدوياً (بحد أقصى 12 ساعة)">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- شريط المعادلة الحية (المرتب ÷ 30 يوم ÷ عدد الساعات) -->
-                    <div class="salary-live-ribbon">
-                        <div class="ribbon-stat">
-                            <small>الراتب الشهري (30 يوم)</small>
-                            <strong class="en-digit" id="calcMonthlyDisplay">0.00 ج.م</strong>
-                        </div>
-                        <div class="ribbon-stat">
-                            <small>يومية الموظف (الراتب ÷ 30)</small>
-                            <strong class="en-digit" id="calcDailyDisplay">0.00 ج.م</strong>
-                        </div>
-                        <div class="ribbon-stat">
-                            <small>ساعات العمل باليوم</small>
-                            <strong class="en-digit" id="calcHoursDisplay">8 ساعة</strong>
-                        </div>
-                        <div class="ribbon-stat">
-                            <small>قيمة الساعة الواحدة</small>
-                            <strong class="en-digit" id="calcHourlyDisplay" style="color:#fbbf24;">0.00 ج.م</strong>
-                        </div>
-                    </div>
+                    <div class="emp-calc">الراتب <b class="en-digit" id="calcMonthlyDisplay">0.00</b> · اليومية (÷ 30) <b class="en-digit" id="calcDailyDisplay">0.00</b> · <b class="en-digit" id="calcHoursDisplay">8 ساعة</b> · الساعة <b class="en-digit" id="calcHourlyDisplay">0.00</b></div>
                 </div>
 
-                <!-- 3. أوراق ومسوغات التعيين الاختيارية -->
-                <div class="section-card">
-                    <div class="section-card-title">
-                        <i class="fa-solid fa-folder-open" style="color:#d97706;"></i>
-                        <span>أوراق ومسوغات التعيين المستلمة (اختياري)</span>
+                <details class="emp-more" id="empMore">
+                    <summary>بيانات إضافية (اختياري): الرقم القومي، الطوارئ، العنوان، الأوراق</summary>
+                    <div class="emp-extra">
+                        <div class="field-box"><label>الرقم القومي</label><input type="text" id="empNationalIdInput" class="ns-input en-digit" maxlength="14" placeholder="14 رقم" style="text-align:center;"></div>
+                        <div class="field-box"><label>تاريخ الميلاد</label><input type="date" id="empBirthDateInput" class="ns-input en-digit"></div>
+                        <div class="field-box"><label>السن</label><div class="age-badge-box" id="empAgeDisplay">-- سنة</div></div>
+                        <div class="field-box"><label>تليفون طوارئ</label><input type="tel" id="empEmergencyPhoneInput" class="ns-input en-digit" placeholder="قريب للرجوع إليه" style="text-align:center;"></div>
+                        <div class="field-box"><label>صاحب الرقم</label><input type="text" id="empEmergencyRelationInput" class="ns-input" placeholder="والده / أخوه..."></div>
+                        <div class="field-box"><label>العنوان</label><input type="text" id="empAddressInput" class="ns-input" placeholder="عنوان السكن"></div>
+                        <div class="field-box wide"><label>ملاحظات</label><input type="text" id="empNotesInput" class="ns-input" placeholder="أي ملاحظات"></div>
+                        <div class="field-box wide"><label>الأوراق المستلمة</label>
+                        <div class="docs-chips-wrap">
+                            <label class="doc-check-chip"><input type="checkbox" value="صورة البطاقة الشخصية" class="emp-doc-chk"> صورة البطاقة الشخصية</label>
+                            <label class="doc-check-chip"><input type="checkbox" value="فيش جنائي ساري" class="emp-doc-chk"> فيش جنائي ساري</label>
+                            <label class="doc-check-chip"><input type="checkbox" value="شهادة صحية" class="emp-doc-chk"> شهادة صحية</label>
+                            <label class="doc-check-chip"><input type="checkbox" value="شهادة الجيش / الموقف التجنيدي" class="emp-doc-chk"> شهادة الجيش</label>
+                            <label class="doc-check-chip"><input type="checkbox" value="شهادة الميلاد" class="emp-doc-chk"> شهادة الميلاد</label>
+                            <label class="doc-check-chip"><input type="checkbox" value="رخصة قيادة (للدليفري)" class="emp-doc-chk"> رخصة قيادة (للدليفري)</label>
+                        </div>
+                        </div>
                     </div>
-                    <div class="docs-chips-wrap">
-                        <label class="doc-check-chip"><input type="checkbox" value="صورة البطاقة الشخصية" class="emp-doc-chk"> صورة البطاقة الشخصية</label>
-                        <label class="doc-check-chip"><input type="checkbox" value="فيش جنائي ساري" class="emp-doc-chk"> فيش جنائي ساري</label>
-                        <label class="doc-check-chip"><input type="checkbox" value="شهادة صحية" class="emp-doc-chk"> شهادة صحية</label>
-                        <label class="doc-check-chip"><input type="checkbox" value="شهادة الجيش / الموقف التجنيدي" class="emp-doc-chk"> شهادة الجيش</label>
-                        <label class="doc-check-chip"><input type="checkbox" value="شهادة الميلاد" class="emp-doc-chk"> شهادة الميلاد</label>
-                        <label class="doc-check-chip"><input type="checkbox" value="رخصة قيادة (للدليفري)" class="emp-doc-chk"> رخصة قيادة (للدليفري)</label>
-                    </div>
-                </div>
+                </details>
             </form>
 
             <div class="panel-footer">
@@ -639,19 +542,10 @@
             container.innerHTML = list.map(e => `
                 <div class="emp-card-item ${String(e.id) === String(editing) ? 'is-editing' : ''}" data-id="${e.id}">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <strong style="color:var(--ns-navy); font-size:13.5px;">${e.name}</strong>
-                        <span class="badge ${e.status === 'active' ? 'bg-success' : 'bg-danger'}" style="font-size:10.5px;">
-                            ${e.status === 'active' ? 'على رأس العمل' : 'مفصول'}
-                        </span>
+                        <strong>${e.name}</strong>
+                        <span class="en-digit emp-sal">${Number(e.baseSalary).toLocaleString('en')}</span>
                     </div>
-                    <div style="font-size:11.5px; color:var(--ns-muted); margin-top:4px;">
-                        ${e.jobTitle} | هاتف: <span class="en-digit">${e.phone}</span>
-                    </div>
-                    <div style="display:flex; justify-content:space-between; margin-top:6px; padding-top:5px; border-top:1px dashed #e2e8f0; font-size:11.5px; font-weight:800;">
-                        <span>الراتب: <b class="en-digit" style="color:var(--ns-green);">${e.baseSalary} ج</b></span>
-                        <span>اليومية: <b class="en-digit">${e.dailyRate} ج</b></span>
-                        <span>الساعة: <b class="en-digit" style="color:var(--ns-info);">${e.hourlyRate} ج</b></span>
-                    </div>
+                    <div class="emp-sub">${e.jobTitle} · <span class="en-digit">${e.phone}</span>${e.status === 'active' ? '' : ' · <span style="color:#b42318">مفصول</span>'}</div>
                 </div>
             `).join('');
 
@@ -691,6 +585,7 @@
                 chk.checked = docs.includes(chk.value);
             });
 
+            document.getElementById('empMore').open = !!(emp.nationalId || emp.birthDate || emp.emergencyPhone || emp.address || emp.notes || docs.length);
             recalculateRates();
             renderSideEmployees();
         }
@@ -702,6 +597,7 @@
             document.getElementById('formModeBadge').textContent = 'موظف جديد';
             document.getElementById('btnSaveEmpText').textContent = 'حفظ بيانات الموظف (F2)';
             ageDisplay.textContent = '-- سنة';
+            document.getElementById('empMore').open = false;
             hoursInput.value = '8';
             recalculateRates();
             renderSideEmployees();

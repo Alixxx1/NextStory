@@ -1,0 +1,6 @@
+/* اسم NextStore بخط كبير مكان اسم المحل في شاشة البيع والأرشيف الخارجي */
+.ns-big { font: 900 26px Arial, sans-serif; letter-spacing: .4px; color: #17283d; direction: ltr; white-space: nowrap; line-height: 1; }
+.ns-big b { color: #119744; font-weight: 900; }
+.pos-header .ns-big { font-size: 24px; color: #fff; } .pos-header .ns-big b { color: #4ade80; }
+.oa-shop h1.ns-big { font-size: 32px; display: flex; align-items: center; gap: 10px; }
+.oa-shop h1.ns-big img { width: 38px; height: 38px; border-radius: 9px; }

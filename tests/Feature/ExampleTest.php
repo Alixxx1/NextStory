@@ -14,6 +14,7 @@ class ExampleTest extends TestCase
      */
     public function test_the_application_returns_a_successful_response()
     {
+        config(['license.hq_enabled' => false]); // "/" على جهاز الكاشير (على سيرفر المالك بقت الموقع العام)
         $this->get('/')->assertRedirect('/login');
         $this->getJson('/api/orders/archive')->assertUnauthorized();
     }

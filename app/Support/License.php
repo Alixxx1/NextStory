@@ -163,6 +163,9 @@ class License
         if (($p['fp'] ?? '') !== self::fingerprint()) {
             return $out(false, 'fingerprint');
         }
+        if (($p['role'] ?? 'main') === 'client') { // الجهاز ده متسجل تابع (جهاز تاني بقى الرئيسي)
+            return $out(false, 'role');
+        }
         if (($p['status'] ?? 'active') === 'suspended') {
             return $out(false, 'suspended');
         }
@@ -186,6 +189,24 @@ class License
         return $out(true, 'ok', ['days_left' => $exp === null ? null : (int) ceil(($exp - $now) / 86400)]);
     }
 
+    /** تنبيه المدير قبل انتهاء الاشتراك بـ10 أيام: بيظهر بعد كل دخول/وردية/عملية مهمة (nudge) */
+    public static function nudge(): void
+    {
+        try { \Illuminate\Support\Facades\Cache::forever('ns.lic.nudge', microtime(true)); } catch (\Throwable $e) {}
+    }
+
+    public static function expiryNotice(): ?array
+    {
+        try {
+            $st = self::state();
+            $d = $st['days_left'] ?? null;
+            if (!$st['ok'] || $d === null || $d > 10) return null;
+            return ['days' => $d, 'expires' => date('d/m/Y', $st['license']['expires_at']), 'nudge' => (string) \Illuminate\Support\Facades\Cache::get('ns.lic.nudge', 0)];
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
     public static function tier(): string
     {
         return self::payload()['tier'] ?? 'local_pos';
@@ -194,8 +215,9 @@ class License
     /** أول فتحة للبرنامج (main.js بيمسح heartbeat.at): مزامنة فورية قصيرة عشان إيقاف/تجديد المالك يتطبق من أول مرة */
     public static function startupSync(): void
     {
+        // أول فتحة: النبضة بقت مستحقة فوراً وبتتعمل في العملية الخلفية (ns:tick) بدل ما تأخّر أول صفحة
         if (config('license.server') && self::payload() && !is_file(self::file('heartbeat.at'))) {
-            self::heartbeat();
+            file_put_contents(self::file('heartbeat.at'), 0);
         }
     }
 
@@ -215,8 +237,20 @@ class License
         // عند الفشل نأجل المحاولة التالية نصف ساعة فقط
         file_put_contents(self::file('heartbeat.at'), time() - config('license.heartbeat_hours') * 3600 + 1800);
         try {
-            $r = Http::connectTimeout(2)->timeout(4)->post("$url/api/hq/heartbeat", ['d' => self::seal(['fp' => self::fingerprint(), 'v' => SystemUpdateController::currentVersion()['version']])]);
+            $errors = array_slice(ErrorReport::pending(), 0, 30);
+            $feedback = Feedback::pending();
+            $r = Http::connectTimeout(6)->timeout(15)->post("$url/api/hq/heartbeat", ['d' => self::seal(['fp' => self::fingerprint(), 'v' => SystemUpdateController::currentVersion()['version'], 'errors' => $errors, 'feedback' => $feedback,
+                'clients' => array_values(array_filter(\Illuminate\Support\Facades\Cache::get('ns.lan', []), fn ($d) => time() - $d['at'] < 86400)), 'devices' => DeviceLicense::known(),
+                'dup' => array_filter(\Illuminate\Support\Facades\Cache::get('ns.lan.dup', []), fn ($d) => $d['hits'] >= 3 && time() - $d['at'] < 86400)])]);
             $d = self::open($r->json('d'));
+            $errors && ErrorReport::sent($errors);
+            $feedback && !empty($d['feedback_ok']) && Feedback::sent($feedback); // السيرفر أكّد إنه سجّلها (السيرفر القديم ما بيردش بيها ← تستنى)
+            if (!empty($d['revoked'])) { // المالك حذف الجهاز من اللوحة (رد موقّع بمفتاحنا) ← يرجع يطلب تفعيل من جديد
+                foreach (['license.dat', 'pending.dat'] as $f) @unlink(self::file($f));
+                array_map('unlink', glob(storage_path('app/devices/*')) ?: []);
+                self::forget();
+                return false;
+            }
         } catch (\Throwable $e) {
             return false;
         }
@@ -228,6 +262,15 @@ class License
         // يُحفظ حتى لو موقوف/منتهي ليقفل النظام
         self::save($v + ['_lic' => $d['code'], 'activated_at' => $cur['activated_at'], 'last_seen' => max($cur['last_seen'], time())]);
         empty($v['api_token']) || SystemSettings::putMany(['store_api_token' => $v['api_token']]);
+        if (!empty($d['server']) && preg_match('#^https://[^\s/]+$#', $d['server'])) { // نقل لسيرفر الاستضافة
+            file_put_contents(self::file('license.server'), $d['server']);
+        }
+        foreach ((array) ($d['devices'] ?? []) as $fp => $code) {
+            DeviceLicense::save((string) $fp, (string) $code);
+        }
+        foreach ((array) ($d['revoked_devices'] ?? []) as $fp) { // كاشير تابع اتحذف من اللوحة
+            preg_match('/^[a-f0-9]{64}$/', (string) $fp) && array_map('unlink', glob(storage_path("app/devices/{$fp}*")) ?: []);
+        }
         file_put_contents(self::file('heartbeat.at'), time());
         return true;
     }
@@ -252,7 +295,7 @@ class License
             return [false, 'سيرفر التراخيص غير مضبوط (LICENSE_SERVER_URL).'];
         }
         try {
-            $r = Http::timeout(8)->post("$url/api/hq/request", ['d' => self::seal($f + ['fingerprint' => self::fingerprint()])]);
+            $r = Http::connectTimeout(6)->timeout(20)->post("$url/api/hq/request", ['d' => self::seal($f + ['fingerprint' => self::fingerprint()])]);
             $d = self::open($r->json('d'));
         } catch (\Throwable $e) {
             return [false, 'تعذر الاتصال بسيرفر التراخيص، تأكد من الإنترنت.'];
@@ -264,12 +307,23 @@ class License
         return [true, 'تم إرسال الطلب.'];
     }
 
+    /** الجهاز متسجل تابع وصاحب المحل عايزه يبقى الرئيسي للفرع: بياخد ترخيص الفرع والرئيسي القديم يبقى تابع */
+    public static function becomeMain(): bool
+    {
+        try {
+            $d = self::open(Http::connectTimeout(6)->timeout(15)->post(rtrim((string) config('license.server'), '/') . '/api/hq/status', ['d' => self::seal(['fp' => self::fingerprint(), 'swap' => true])])->json('d'));
+        } catch (\Throwable $e) {
+            return false;
+        }
+        return !empty($d['code']) && self::activate($d['code'], self::payload())[0] && (self::payload()['role'] ?? 'main') === 'main';
+    }
+
     /** فحص رد المالك: يرجع [activated, رسالة, الحالة pending|approved|rejected|offline|none] */
     public static function checkApproval(): array
     {
         $url = rtrim((string) config('license.server'), '/');
         try {
-            $r = Http::connectTimeout(2)->timeout(5)->post("$url/api/hq/status", ['d' => self::seal(['fp' => self::fingerprint()])]);
+            $r = Http::connectTimeout(6)->timeout(15)->post("$url/api/hq/status", ['d' => self::seal(['fp' => self::fingerprint()])]);
             $d = self::open($r->json('d'));
         } catch (\Throwable $e) {
             return [false, 'تعذر الاتصال بسيرفر التراخيص.', 'offline'];

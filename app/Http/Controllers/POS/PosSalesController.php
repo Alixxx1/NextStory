@@ -158,6 +158,7 @@ class PosSalesController extends Controller
             'addresses'   => is_string($c->addresses) ? (json_decode($c->addresses, true) ?: []) : ($c->addresses ?? []),
             'balance'     => (float) $c->balance,
             'balanceType' => $c->balance_type ?? 'debit',
+            'vip'         => (bool) ($c->is_vip ?? false),
             'deleted'     => false,
             'isCash'      => false,
         ];
@@ -206,7 +207,7 @@ class PosSalesController extends Controller
             return $this->updateCustomerFromPos(Customer::findOrFail($data['id']), $data);
         }
 
-        $nextCode = $data['code'] ?: str_pad((string) ((Customer::withTrashed()->max('id') ?? 0) + 1), 3, '0', STR_PAD_LEFT);
+        $nextCode = Customer::freeCode($data['code'] ?? null); // جهازين بيسجلوا عميل في نفس الوقت كانوا بياخدوا نفس الكود
         $addresses = $data['addresses'] ?? [];
         $primaryAddr = $addresses[0] ?? [];
         $primaryZoneId = !empty($primaryAddr['zoneId']) && is_numeric($primaryAddr['zoneId']) ? (int) $primaryAddr['zoneId'] : null;
@@ -267,6 +268,27 @@ class PosSalesController extends Controller
         return response()->json(['next' => \App\Support\Sequence::peek('sales_invoice')]);
     }
 
+    /** اللي اتغير من آخر مرة (أصناف/عملاء/مناطق) عشان أي جهاز يشوف تعديلات الأجهزة التانية فوراً؛ 10 ثواني تداخل عشان المعاملات اللي اتأخر حفظها */
+    public function changes(Request $request)
+    {
+        $now = now();
+        $since = $request->filled('since') ? rescue(fn () => \Carbon\Carbon::parse($request->query('since'))->subSeconds(10), null, false) : null;
+        $out = ['now' => $now->toDateTimeString(), 'next' => Sequence::peek('sales_invoice')];
+        // أول مرة، غياب طويل، أو يوم جديد (عروض بدأت/خلصت) ← تحميل كامل
+        if (!$since || $since->lt($now->copy()->subDay()) || $since->toDateString() !== $now->toDateString()) return response()->json($out + ['reload' => true]);
+        $items = Item::withTrashed()->where('updated_at', '>=', $since)->limit(3000)->get();
+        $cust = DB::table('customers')->where('updated_at', '>=', $since)->limit(3000)->get();
+        $gone = fn ($r) => $r->deleted_at || !empty($r->is_disabled);
+        return response()->json($out + [
+            'items' => $items->reject($gone)->map(fn ($i) => \App\Http\Controllers\Inventory\InventoryItemController::posItem($i))->values(),
+            'removedItems' => $items->filter($gone)->pluck('id')->values(),
+            'customers' => $cust->reject($gone)->map(fn ($c) => $this->formatCustomer($c))->values(),
+            'removedCustomers' => $cust->filter($gone)->map(fn ($c) => (string) $c->id)->values(),
+            'zones' => DeliveryZone::where('updated_at', '>=', $since)->exists()
+                ? DeliveryZone::orderBy('id')->get()->map(fn ($z) => ['id' => (string) $z->id, 'name' => $z->name, 'fee' => (float) $z->fee]) : null,
+        ]);
+    }
+
     // 4. حفظ فاتورة المبيعات (F12) وخصم المخزون وتسميعها في أرشيف الطلبات وحساب العميل
     public function storeInvoice(Request $request)
     {
@@ -292,6 +314,8 @@ class PosSalesController extends Controller
             'dueAmount'           => 'required|numeric|min:0',
             'notes'               => 'nullable|string|max:500',
             'authorizedByManager' => 'nullable|string|max:100',
+            'couponCode'          => 'nullable|string|max:40',
+            'couponAmount'        => 'nullable|numeric|min:0',
             'items'               => 'required|array|min:1|max:500',
             'items.*'             => 'required|array',
             'items.*.itemId'      => 'nullable|integer|exists:items,id',
@@ -299,13 +323,19 @@ class PosSalesController extends Controller
             'items.*.barcode'     => 'nullable|string|max:100',
             'items.*.buyPrice'    => 'required|numeric|min:0',
             'items.*.price'       => 'required|numeric|min:0',
-            'items.*.quantity'    => 'required|numeric|gt:0',
+            'items.*.quantity'    => 'required|numeric|gte:0.001|max:100000',
             'items.*.quantityType'=> 'required|in:piece,weight',
             'items.*.total'       => 'required|numeric|min:0',
             'items.*.isExternal'  => 'required|boolean',
         ]);
 
         $posUser = $this->getCurrentPosUser();
+        // الصنف بالقطعة (مش خوارج) ما يتباعش بكسور
+        foreach ($data['items'] as $row) {
+            if ($row['quantityType'] === 'piece' && !$row['isExternal'] && abs($row['quantity'] - round($row['quantity'])) > 1e-9) {
+                return response()->json(['status' => 'error', 'message' => "الصنف ({$row['name']}) بالقطعة: الكمية لازم عدد صحيح."], 422);
+            }
+        }
 
         try {
             return DB::transaction(function () use ($data, $posUser) {
@@ -314,7 +344,7 @@ class PosSalesController extends Controller
                     return $this->invoiceStoreResponse($existingInvoice);
                 }
 
-                $fail = fn (string $message, int $status = 422) => response()->json(['status' => 'error', 'message' => $message], $status);
+                $fail = fn (string $message, int $status = 422, ?string $permission = null) => response()->json(['status' => 'error', 'message' => $message, 'permission' => $permission], $status);
 
                 $shift = PosAuth::openShift();
                 if (!$shift) {
@@ -342,15 +372,21 @@ class PosSalesController extends Controller
                     $pack = $item ? $item->packByBarcode($row['barcode'] ?? null) : null;
                     $factor = $pack ? (float) $pack['factor'] : 1;
 
-                    if ($item) {
+                    if ($item && !app()->bound('ns.site_prices')) { // طلب المتجر الإلكتروني: بسعر الموقع اللي اتأكد
                         $expected = $pack && (float) ($pack['price'] ?? 0) > 0 ? (float) $pack['price'] : $this->tierPrice($item, $data['priceTier']) * $factor;
-                        if (abs($price - $expected) > 0.009) {
-                            if (!PosAuth::can('pos.edit_price')) {
-                                return $fail("سعر الصنف ({$item->name}) تم تعديله من {$expected} إلى {$price} بدون تصريح مدير.", 403);
+                        // سعر العرض الشغال (لو فيه): على سعر العبوة الخاص، أو على سعر القطعة × المعامل (زي شاشة البيع بالظبط)
+                        $offerPrice = $pack && (float) ($pack['price'] ?? 0) > 0
+                            ? \App\Support\Offers::apply($item->id, (float) $pack['price'], true)
+                            : \App\Support\Offers::apply($item->id, $this->tierPrice($item, $data['priceTier'])) * $factor;
+                        $special = $customer ? \App\Support\CustomerPrices::find($customer->id, $item, $factor) : null; // سعر العميل الدايم (اتحفظ بصلاحية قبل كده)
+                        if (abs($price - $expected) > 0.009 && abs($price - $offerPrice) > 0.009 && ($special === null || abs($price - $special) > 0.009)) {
+                            $mode = \App\Support\SystemSettings::get('price_edit_mode', 'selected'); // free = لأي كاشير من غير باسورد
+                            if ($mode !== 'free' && !PosAuth::can('pos.edit_price') && !PosAuth::can('inventory.items')) {
+                                return $fail("سعر الصنف ({$item->name}) تم تعديله من {$expected} إلى {$price} بدون تصريح مدير.", 403, 'pos.edit_price');
                             }
                             // سعر حر مسموح فقط للصنف المفعّل له "إتاحة تعديل السعر"، غير كده لازم يكون سعر فئة معتمدة
                             $tiers = array_map(fn ($t) => (float) $t * $factor, array_filter([$item->retail_price, $item->semi_wholesale_price, $item->wholesale_price]));
-                            if (!$item->allow_price_edit && !collect($tiers)->contains(fn ($t) => abs($t - $price) < 0.01)) {
+                            if (!(in_array($mode, ['all', 'free'], true) || ($mode !== 'none' && $item->allow_price_edit)) && !collect($tiers)->contains(fn ($t) => abs($t - $price) < 0.01)) {
                                 return $fail("الصنف ({$item->name}) غير متاح تعديل سعره أثناء البيع. فعّل الخيار من بيانات الصنف أولاً.", 403);
                             }
                         }
@@ -369,10 +405,25 @@ class PosSalesController extends Controller
                     $lines[] = compact('row', 'item', 'qty', 'price', 'lineP', 'unitCost', 'isExternal', 'factor', 'pack');
                 }
 
-                // 2) الخصم (على أصناف المحل فقط) والتوصيل والتقريب
+                // 2) الخصم (على أصناف المحل فقط) = خصم الكوبون (محسوب هنا، والكوبون نفسه هو التصريح) + خصم يدوي بصلاحية
+                $coupon = null;
+                $couponP = 0;
+                if (!empty($data['couponCode'])) {
+                    $found = \App\Support\Coupons::find($data['couponCode']);
+                    $calc = isset($found['error']) ? $found : \App\Support\Coupons::discount($found['batch'], $storeSubP, $data['couponAmount'] ?? null);
+                    if (isset($calc['error'])) {
+                        return $fail($calc['error']);
+                    }
+                    [$coupon, $couponP] = [$found, $calc['p']];
+                }
                 $discountP = Money::p($data['discount']);
-                if ($discountP > 0 && !PosAuth::can('pos.discount')) {
-                    return $fail('الخصم على الفاتورة يحتاج تصريح مدير.', 403);
+                if ($coupon && abs($discountP - $couponP) <= 1) {
+                    $discountP = $couponP;
+                } elseif ($discountP < $couponP) {
+                    return $fail('خصم الكوبون اتغير (' . Money::egp($couponP) . ' ج.م). حدّث الفاتورة وحاول تاني.');
+                }
+                if ($discountP - $couponP > 0 && !PosAuth::can('pos.discount')) {
+                    return $fail('الخصم على الفاتورة يحتاج تصريح مدير.', 403, 'pos.discount');
                 }
                 if ($discountP > $storeSubP) {
                     return $fail('قيمة الخصم أكبر من إجمالي أصناف المحل.');
@@ -391,13 +442,19 @@ class PosSalesController extends Controller
                 if (!$customer && $dueP > 0) {
                     return $fail('لا يمكن حفظ فاتورة آجل لعميل نقدي! اختر عميلاً مسجلاً أولاً (F2).');
                 }
+                if ($dueP > 0 && !PosAuth::can('pos.credit')) {
+                    return $fail('البيع الآجل يحتاج تصريح مدير.', 403, 'pos.credit');
+                }
 
                 // 3) توزيع الخصم على أصناف المحل والتقريب على كل الأسطر → صافي كل سطر (أساس المرتجع)
                 $discountParts = Money::allocate(-$discountP, array_map(fn ($l) => $l['isExternal'] ? 0 : $l['lineP'], $lines));
                 $roundingParts = Money::allocate($roundingP, array_map(fn ($l) => $l['lineP'], $lines));
 
-                $orderNo = (string) Sequence::next('sales_invoice');
                 $actor = PosAuth::name();
+                if ($coupon && !\App\Support\Coupons::redeem($coupon['coupon']->id, $couponP, $actor)) {
+                    return $fail('الكوبون ده اتستخدم في فاتورة تانية.');
+                }
+                $orderNo = app()->bound('ns.site_order_no') ? (string) app('ns.site_order_no') : (string) Sequence::next('sales_invoice'); // طلب الموقع: رقمه محجوز من وقت ما وصل
                 $now = now();
                 $storeNetP = $storeSubP - $discountP;
 
@@ -441,7 +498,7 @@ class PosSalesController extends Controller
                     'created_by'          => $actor,
                     'created_by_id'       => PosAuth::id(),
                     'created_device'      => substr((string) request()->ip(), 0, 60),
-                    'confirmed_by'        => $discountP > 0 ? PosAuth::authorizedBy('pos.discount') : $actor,
+                    'confirmed_by'        => $discountP > $couponP ? PosAuth::authorizedBy('pos.discount') : ($coupon ? 'كوبون ' . $coupon['coupon']->code : $actor),
                     'confirmed_device'    => substr((string) request()->ip(), 0, 60),
                     'notes'               => $data['notes'] ?? '',
                 ]);
@@ -461,7 +518,7 @@ class PosSalesController extends Controller
                         'unit_factor'      => $l['factor'],
                         'returned_qty'     => 0,
                         'quantity_type'    => $l['row']['quantityType'],
-                        'unit'             => $l['pack']['name'] ?? ($l['row']['quantityType'] === 'weight' ? 'كيلو' : 'قطعة'),
+                        'unit'             => $l['pack']['name'] ?? (($item?->unit) ?: ($l['row']['quantityType'] === 'weight' ? 'كيلو' : 'قطعة')), // لتر/علبة زي الصنف
                         'cost'             => $l['isExternal'] ? $l['price'] : round($l['unitCost'], 2),
                         'price'            => $l['price'],
                         'total'            => Money::egp($l['lineP']),
@@ -473,7 +530,15 @@ class PosSalesController extends Controller
                 $invoice->load('items');
                 $invoice->update(['profit_total' => $invoice->computeProfit()]);
 
+                if ($coupon) {
+                    DB::table('coupons')->where('id', $coupon['coupon']->id)->update(['sales_invoice_id' => $invoice->id, 'order_no' => $orderNo]);
+                    if ($coupon['batch']->type === 'open') {
+                        \App\Support\SecurityAlert::raise('coupon_discount', 'خصم كوبون اتحدد في المحل', ['الكوبون' => $coupon['coupon']->code, 'الخصم' => Money::egp($couponP) . ' ج.م',
+                            'الكاشير' => $actor, 'الفاتورة' => '#' . $orderNo, 'الإجمالي بعد الخصم' => Money::egp($totalP) . ' ج.م'], Money::egp($couponP), $orderNo);
+                    }
+                }
                 Balance::customer($customer?->id, Money::egp($dueP));
+                \App\Support\WhatsApp::queueInvoice($invoice); // فاتورة توصيل ← رسالة للعميل (بتتبعت بعد الحفظ في الخلفية)
 
                 $this->recordActivity('pos.invoice.create', "حفظ فاتورة مبيعات رقم #{$orderNo} للعميل ({$invoice->customer_name}) بإجمالي {$invoice->net_value} ج.م بواسطة {$actor}", 'نجحت');
 
@@ -486,6 +551,22 @@ class PosSalesController extends Controller
             }
             throw $e;
         }
+    }
+
+    /** الفواتير اللي على الهارد: أي واحدة اتحفظت فعلاً قبل الفصل (نفس requestId) ترجع هنا عشان تتمسح */
+    public function draftsCheck(Request $request)
+    {
+        $ids = collect($request->input('ids', []))->filter(fn ($id) => is_string($id) && strlen($id) <= 64)->take(200)->values();
+
+        return response()->json(['saved' => SalesInvoice::withTrashed()->whereIn('request_id', $ids)->pluck('request_id')]);
+    }
+
+    public function draftDiscard(Request $request)
+    {
+        $d = $request->validate(['by' => 'nullable|string|max:100', 'count' => 'nullable|integer', 'total' => 'nullable|numeric', 'at' => 'nullable|string|max:40']);
+        \App\Support\SecurityAlert::raise('draft_discarded', 'مسح فاتورة ما اتحفظتش', ['كانت مع' => $d['by'] ?? '-', 'عدد الأصناف' => $d['count'] ?? 0, 'وقتها' => $d['at'] ?? '-'], (float) ($d['total'] ?? 0));
+
+        return response()->json(['ok' => true]);
     }
 
     private function tierPrice(Item $item, string $tier): float

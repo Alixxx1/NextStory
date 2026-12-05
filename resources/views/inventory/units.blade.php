@@ -252,8 +252,10 @@
         }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-inventory.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
-<body class="ns-erp">
+<body class="ns-erp inv-page">
 
 <div class="ns-fullscreen-wrapper">
 

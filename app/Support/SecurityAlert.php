@@ -10,6 +10,7 @@ class SecurityAlert
 {
     public static function raise(string $type, string $title, array $details = [], ?float $amount = null, ?string $ref = null, string $severity = 'warning'): void
     {
+        License::nudge();
         try {
             if (!Schema::hasTable('security_alerts')) return;
             $manager = PosAuth::isManager();

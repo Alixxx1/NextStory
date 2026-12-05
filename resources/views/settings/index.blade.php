@@ -194,22 +194,42 @@
             display: block;
             font-size: 13px;
         }
-        /* كارد ربط الواتساب والـ QR Code */
-        .whatsapp-bridge-card {
-            background: #f8fafc;
-            border: 1.5px solid #cbd5e1;
-            border-radius: 10px;
-            padding: 16px;
-            display: grid;
-            grid-template-columns: 1fr 220px;
-            gap: 18px;
-            align-items: center;
-        }
-        @media (max-width: 900px) {
-            .whatsapp-bridge-card {
-                grid-template-columns: 1fr;
-            }
-        }
+        /* ربط واتساب + طابور الرسايل */
+        .wa-link { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; display: grid; grid-template-columns: 225px 1fr; gap: 18px; align-items: center; }
+        .wa-info { display: grid; gap: 10px; justify-items: start; }
+        .wa-hint { color: #475569; font-weight: 700; font-size: 13px; line-height: 1.8; }
+        .wa-phone { font-family: Arial, sans-serif; font-size: 20px; font-weight: 800; color: #0f172a; direction: ltr; }
+        .wa-queue { border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; overflow: hidden; }
+        .wa-qhead { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 12px; background: #f8fafc; border-bottom: 1px solid #cbd5e1; }
+        .wa-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+        .wa-vars { display: flex; gap: 5px; flex-wrap: wrap; }
+        .wa-var { display: inline-block; background: #e8f5ee; color: #0d7a36; border: 1px solid #9fd8b6; border-radius: 6px; padding: 0 6px; margin: 0 1px; font-weight: 700; font-size: 13px; cursor: grab; user-select: all; }
+        button.wa-var { cursor: pointer; line-height: 24px; }
+        .wa-var .wa-x { font-style: normal; margin-inline-start: 4px; padding: 0 3px; border-radius: 4px; color: #b91c1c; cursor: pointer; font-weight: 800; }
+        .wa-var .wa-x:hover { background: #fee2e2; }
+        button.wa-var .wa-x { display: none; }
+        .wa-tpl-grid { display: grid; grid-template-columns: 1fr 340px; gap: 10px; margin-top: 8px; }
+        .wa-editor { min-height: 330px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; background: #fff; white-space: pre-wrap; line-height: 1.9; font-size: 14px; outline: none; }
+        .wa-editor:focus { border-color: #119744; }
+        .wa-preview { border: 1px solid #cbd5e1; border-radius: 8px; background: #e9edf2; padding: 8px; }
+        .wa-preview pre { margin: 6px 0 0; background: #dcf8c6; border-radius: 8px; padding: 10px; white-space: pre-wrap; font-family: inherit; font-size: 13px; max-height: 330px; overflow: auto; }
+        .wa-reply { display: inline-block; margin-inline-start: 6px; border-radius: 10px; padding: 0 7px; font-size: 11.5px; font-weight: 700; background: #fef3c7; color: #92400e; }
+        .wa-reply.r1 { background: #dcfce7; color: #166534; }
+        @media (max-width: 900px) { .wa-tpl-grid { grid-template-columns: 1fr; } }
+        .wa-chips button { height: 30px; border: 1px solid #cbd5e1; background: #fff; border-radius: 15px; padding: 0 11px; font: inherit; font-size: 12.5px; font-weight: 700; color: #475569; cursor: pointer; }
+        .wa-chips button.on { background: #17283d; border-color: #17283d; color: #fff; }
+        .wa-table-wrap { max-height: 340px; overflow: auto; }
+        .wa-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .wa-table th { position: sticky; top: 0; background: #f1f5f9; padding: 7px 10px; text-align: right; border-bottom: 1px solid #cbd5e1; font-size: 12px; color: #475569; }
+        .wa-table td { padding: 7px 10px; border-bottom: 1px solid #e2e8f0; font-weight: 600; vertical-align: middle; }
+        .wa-table tr.wa-row { cursor: pointer; }
+        .wa-table tr.wa-row:hover { background: #f8fafc; }
+        .wa-table pre { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 12.5px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; max-height: 220px; overflow: auto; }
+        .wa-st { border-radius: 10px; padding: 1px 9px; font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+        .wa-st.pending { background: #fef3c7; color: #92400e; } .wa-st.sending { background: #dbeafe; color: #1e40af; } .wa-st.sent { background: #dcfce7; color: #166534; } .wa-st.failed { background: #fee2e2; color: #991b1b; }
+        .wa-err { display: block; color: #b91c1c; font-size: 11.5px; }
+        .wa-act { border: 0; background: none; cursor: pointer; padding: 2px 6px; color: #475569; }
+        @media (max-width: 900px) { .wa-link { grid-template-columns: 1fr; } }
         .qr-display-box {
             width: 205px;
             height: 205px;
@@ -404,8 +424,33 @@
             body { height: auto; min-height: 100vh; overflow: auto; }
             .save-bar-footer { position: sticky; bottom: 0; flex-wrap: wrap; }
         }
+        /* إعدادات عامة: كروت مجموعات ← نافذة خيارات ← نافذة تفاصيل */
+        .gs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; max-width: 760px; }
+        .gs-card { display: grid; grid-template-columns: 36px 1fr; grid-template-rows: auto auto auto; column-gap: 10px; text-align: start; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; cursor: pointer; }
+        .gs-card:hover, .gs-card:focus { border-color: #119744; outline: none; box-shadow: 0 0 0 3px rgba(17,151,68,.12); }
+        .gs-card > i { grid-row: 1 / 4; font-size: 22px; color: #119744; align-self: start; margin-top: 3px; }
+        .gs-card b { font-size: 15px; color: #17283d; } .gs-card small { color: #64748b; font-weight: 700; font-size: 12px; }
+        .gs-on { font-size: 11.5px; font-weight: 800; color: #0d7a36; margin-top: 4px; }
+        .gs-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 1060; display: grid; place-items: center; padding: 16px; }
+        .gs-overlay[hidden] { display: none; }
+        .gs-box { background: #fff; border-radius: 10px; width: min(560px, 100%); max-height: 85vh; overflow: auto; border: 1px solid #cbd5e1; }
+        .gs-head { display: flex; align-items: center; padding: 12px 16px; background: #17283d; color: #fff; font-size: 16px; position: sticky; top: 0; }
+        .gs-x { margin-inline-start: auto; border: 0; background: transparent; color: #fff; font-size: 18px; cursor: pointer; }
+        .gs-group { padding: 6px 16px; } .gs-group[hidden] { display: none; }
+        .gs-opt { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #eef2f6; font-weight: 800; color: #17283d; }
+        .gs-opt:last-child { border-bottom: 0; }
+        .gs-opt .form-check { flex: 1; margin: 0; display: flex; align-items: center; gap: 10px; padding-inline-start: 2.6em; }
+        .gs-sel { flex: 1; display: flex; flex-direction: column; gap: 6px; margin: 0; }
+        .gs-help { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 999px; padding: 3px 12px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+        .gs-help:hover { border-color: #119744; color: #0d7a36; }
+        .gs-foot { padding: 8px 16px 12px; color: #94a3b8; font-size: 12px; font-weight: 700; }
+        .gs-doc { text-align: start; font-weight: 600; font-size: 14px; color: #334155; line-height: 1.9; }
+        .gs-doc h6 { font-weight: 800; color: #17283d; margin: 10px 0 2px; font-size: 14px; }
+        .gs-doc .ex { background: #f0faf4; border: 1px solid #bfe5cd; border-radius: 8px; padding: 8px 10px; }
+        .gs-doc .wr { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 8px; padding: 8px 10px; color: #9a3412; }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
     <!-- الهيدر العلوي -->
@@ -445,8 +490,8 @@
                 <span>الشبكة وأجهزة الكاشير</span>
             </button>
             <button type="button" class="settings-tab-btn" data-target="tab-security">
-                <i class="fas fa-shield-halved text-danger fs-5"></i>
-                <span>الأمان والنسخ الاحتياطي</span>
+                <i class="fas fa-sliders text-secondary fs-5"></i>
+                <span>إعدادات عامة</span>
             </button>
             <button type="button" class="settings-tab-btn" data-target="tab-update">
                 <i class="fas fa-cloud-arrow-down text-success fs-5"></i>
@@ -461,9 +506,8 @@
                 <div class="pane-title">
                     <div>
                         <i class="fab fa-whatsapp text-success me-1"></i>
-                        <span>نظام إرسال فواتير التوصيل الصامت عبر الواتساب (Local Bridge :4895)</span>
+                        <span>ربط واتساب وإرسال فواتير التوصيل تلقائياً</span>
                     </div>
-                    <span class="badge bg-dark en-digit" id="queueCountBadge" title="الرسائل المحفوظة في الطابور بانتظار الإرسال">طابور الانتظار: 0</span>
                 </div>
 
                 <div class="form-group-grid">
@@ -472,12 +516,35 @@
                         <input type="text" id="setStoreName" class="ns-form-control" data-setting="whatsapp_store_name" value="عطارة التقوى" placeholder="مثال: عطارة التقوى">
                     </div>
                     <div class="setting-field">
-                        <label class="ns-label">رقم المحفظة / فودافون كاش / إنستا باي:</label>
-                        <input type="text" id="setWalletNumber" class="ns-form-control en-digit numeric-input" data-setting="whatsapp_wallet_number" value="01070110285" maxlength="15">
-                    </div>
-                    <div class="setting-field">
                         <label class="ns-label">وقت التوصيل المتوقع (بالدقائق):</label>
                         <input type="number" id="setEstimatedMinutes" class="ns-form-control en-digit" data-setting="whatsapp_estimated_minutes" value="10" min="1" max="999">
+                    </div>
+                </div>
+                {{-- الدفع بالتحويل: كل واحد سطر لوحده في الرسالة (الرقم + الاسم اللي بيظهر للعميل وقت التحويل) + الطريقة المفضلة --}}
+                <div class="form-group-grid mt-2">
+                    <div class="setting-field">
+                        <label class="ns-label">رقم إنستا باي:</label>
+                        <input type="text" class="ns-form-control en-digit" data-setting="whatsapp_instapay_number" maxlength="40" placeholder="01xxxxxxxxx أو name@instapay">
+                    </div>
+                    <div class="setting-field">
+                        <label class="ns-label">الاسم على إنستا باي:</label>
+                        <input type="text" class="ns-form-control" data-setting="whatsapp_instapay_name" maxlength="60" placeholder="مثال: محمد ع. ح.">
+                    </div>
+                    <div class="setting-field">
+                        <label class="ns-label">رقم المحفظة (فودافون كاش وغيرها):</label>
+                        <input type="text" id="setWalletNumber" class="ns-form-control en-digit numeric-input" data-setting="whatsapp_wallet_number" maxlength="15">
+                    </div>
+                    <div class="setting-field">
+                        <label class="ns-label">الاسم على المحفظة:</label>
+                        <input type="text" class="ns-form-control" data-setting="whatsapp_wallet_name" maxlength="60" placeholder="مثال: محمد ع. ح.">
+                    </div>
+                    <div class="setting-field">
+                        <label class="ns-label">الدفع المفضّل:</label>
+                        <select class="ns-form-control" data-setting="whatsapp_pay_pref">
+                            <option value="instapay">إنستا باي أفضل (ولو مش متاح المحفظة)</option>
+                            <option value="wallet">المحفظة أفضل (ولو مش متاح إنستا باي)</option>
+                            <option value="none">مفيش تفضيل</option>
+                        </select>
                     </div>
                 </div>
 
@@ -496,46 +563,77 @@
                     </div>
                 </div>
 
-                <!-- كارد ربط الـ QR Code الحقيقي عبر السيرفر المحلي -->
-                <div class="whatsapp-bridge-card mt-2">
-                    <div class="d-flex flex-column gap-3">
-                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <div>
-                                <h6 class="fw-bold mb-1">
-                                    <i class="fas fa-server me-1 text-primary"></i> حالة الجسر المحلي (<code class="en-digit">http://127.0.0.1:4895</code>)
-                                </h6>
-                                <small class="text-muted" id="bridgeStatusHint">
-                                    تأكد من تشغيل <code class="en-digit">node server.js</code> ثم اضغط "توليد كود الربط" وامسحه من هاتفك.
-                                </small>
-                            </div>
-                            <div id="connectionStatusWrapper">
-                                <span class="connection-status-badge disconnected" id="badgeStatus">
-                                    <i class="fas fa-circle-xmark"></i> غير متصل
-                                </span>
-                            </div>
-                        </div>
-
-                        <div class="d-flex flex-wrap gap-2 mt-1">
-                            <button type="button" class="btn-ns-primary" id="btnGenerateQR">
-                                <i class="fas fa-qrcode"></i> توليد كود الربط (QR Code)
-                            </button>
-                            <button type="button" class="btn-ns-secondary" id="btnCheckBridgeStatus" title="فحص الاتصال بالسيرفر المحلي الآن">
-                                <i class="fas fa-rotate"></i> تحديث الحالة
-                            </button>
-                            <button type="button" class="btn-ns-secondary d-none" id="btnSendTestMsg" title="إرسال رسالة تجريبية لرقم المحل المربوط">
-                                <i class="fas fa-paper-plane text-success"></i> إرسال رسالة تجربة
-                            </button>
-                            <button type="button" class="btn-ns-danger d-none" id="btnDisconnectWA">
-                                <i class="fas fa-link-slash"></i> تسجيل خروج وفصل الحساب
-                            </button>
+                <div class="form-group-grid mt-2">
+                    <div class="setting-field">
+                        <label class="ns-label">طريقة الإرسال:</label>
+                        <select class="ns-form-control" data-setting="whatsapp_mode">
+                            <option value="auto">تلقائي (الربط بكود QR من هنا)</option>
+                            <option value="app">من برنامج واتساب على الجهاز (الرسالة بتتفتح جاهزة والكاشير يدوس إرسال)</option>
+                        </select>
+                        <small class="text-muted fw-bold d-block mt-1">وضع البرنامج: نزّل WhatsApp من Microsoft Store على جهاز الكاشير واربطه بالـ QR العادي مرة واحدة. في شاشة البيع هيظهر زرار أخضر "واتساب" بعدد الرسايل المستنية.</small>
+                    </div>
+                    <div class="setting-field">
+                        <label class="ns-label">وقت إرسال رسالة الطلب للعميل:</label>
+                        <select class="ns-form-control" data-setting="whatsapp_send_on">
+                            <option value="save">أول ما الفاتورة تتحفظ</option>
+                            <option value="run">لما الطلب يتسلم للطيار (فيها اسم الطيار ورقمه، ودقيقة لدقيقتين بين كل رسالة)</option>
+                        </select>
+                    </div>
+                    <div class="setting-field">
+                        <label class="ns-label">رابط الجروب (بيتبعت في أول {{ \App\Support\WhatsApp::GROUP_MAX }} رسايل لكل عميل):</label>
+                        <input type="url" class="ns-form-control en-digit" data-setting="whatsapp_group_link" maxlength="300" placeholder="https://chat.whatsapp.com/...">
+                    </div>
+                    <div class="setting-field">
+                        <label class="ns-label">العملاء:</label>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn-ns-secondary" id="waGroupAll"><i class="fas fa-rotate"></i> تفعيل رابط الجروب للكل</button>
+                            <a class="btn-ns-secondary" href="/api/customers/contacts.vcf"><i class="fas fa-address-book"></i> تصدير العملاء لجهات الاتصال</a>
+                            <a class="btn-ns-secondary" href="/api/customers/contacts.vcf?new=1">الجداد بس من آخر تصدير</a>
                         </div>
                     </div>
+                </div>
 
-                    <!-- صندوق عرض الـ QR Code الحقيقي -->
-                    <div class="qr-display-box" id="qrCodeContainer">
-                        <i class="fab fa-whatsapp text-muted fa-3x mb-1"></i>
-                        <span class="text-muted fw-bold small">اضغط "توليد كود الربط"</span>
+                <!-- نص الرسالة: نص حر + خانات ملونة بتتملي لوحدها (public/js/nextstore-whatsapp.js) -->
+                <div class="wa-tpl mt-3" id="waTpl" data-vars='@json(\App\Support\WhatsApp::VARS)' data-default='@json(\App\Support\WhatsApp::DEFAULT_TEMPLATE)'>
+                    <div class="wa-qhead">
+                        <b><i class="fas fa-pen-to-square text-success me-1"></i> نص الرسالة</b>
+                        <span class="text-muted" style="font-size:12.5px">دوس على خانة عشان تضيفها مكان المؤشر:</span>
+                        <div class="wa-vars" id="waVars"></div>
+                        <button type="button" class="btn-ns-secondary ms-auto" id="waTplReset"><i class="fas fa-rotate-left"></i> النص الافتراضي</button>
                     </div>
+                    <div class="wa-tpl-grid">
+                        <div class="wa-editor" id="waTplEditor" contenteditable="true" spellcheck="false"></div>
+                        <div class="wa-preview"><small>شكل الرسالة عند العميل (مثال)</small><pre id="waTplPreview"></pre></div>
+                    </div>
+                    <textarea class="d-none" id="waTplValue" data-setting="whatsapp_template"></textarea>
+                    <div class="text-muted mt-1" style="font-size:12.5px">الخانات الملونة بتتملي من الفاتورة لوحدها: تقدر تمسحها أو تقصها وتحطها في مكان تاني. أي سطر كل خاناته فاضية بيختفي (زي سطر الطيار لو الرسالة اتبعتت وقت حفظ الفاتورة). ردود العميل 1/2/3 بتظهر في الطابور، والمشكلة بتطلع تنبيه.</div>
+                </div>
+
+                <!-- ربط واتساب: الحالة والـ QR والرقم المتصل + طابور الرسايل (public/js/nextstore-whatsapp.js) -->
+                <div class="wa-link mt-2">
+                    <div class="qr-display-box" id="waQr"><div class="spinner-border text-success"></div></div>
+                    <div class="wa-info">
+                        <span class="connection-status-badge disconnected" id="waBadge"><i class="fas fa-circle-notch fa-spin"></i> جاري الفحص...</span>
+                        <div class="wa-hint" id="waHint"></div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn-ns-secondary" id="waNewQr"><i class="fas fa-rotate"></i> كود جديد</button>
+                            <button type="button" class="btn-ns-secondary d-none" id="waTest"><i class="fas fa-paper-plane text-success"></i> رسالة تجربة لرقم المحل</button>
+                            <button type="button" class="btn-ns-danger d-none" id="waLogout"><i class="fas fa-right-from-bracket"></i> تسجيل خروج / تغيير الرقم</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="wa-queue mt-3">
+                    <div class="wa-qhead">
+                        <b><i class="fas fa-list-check text-success me-1"></i> طابور الرسايل</b>
+                        <div class="wa-chips" id="waChips"></div>
+                        <div class="d-flex flex-wrap gap-2 ms-auto">
+                            <button type="button" class="btn-ns-secondary" id="waRetryAll"><i class="fas fa-redo"></i> إعادة إرسال الفاشل</button>
+                            <button type="button" class="btn-ns-danger" id="waClearQueue"><i class="fas fa-trash"></i> حذف كل اللي في الطابور</button>
+                            <button type="button" class="btn-ns-secondary" id="waClearSent"><i class="fas fa-broom"></i> مسح سجل المبعوت</button>
+                        </div>
+                    </div>
+                    <div class="wa-table-wrap"><table class="wa-table"><thead><tr><th>#</th><th>الطلب</th><th>إلى</th><th>الحالة</th><th>الوقت</th><th></th></tr></thead><tbody id="waRows"></tbody></table></div>
                 </div>
             </div>
 
@@ -619,6 +717,7 @@
                             <option value="both">الاتنين جنب بعض</option>
                             <option value="link">QR اللينك بس</option>
                             <option value="pay">QR إنستا باي بس</option>
+                            <option value="none">بدون QR (إلغاؤهم من الفاتورة)</option>
                         </select>
                         <input type="text" class="ns-form-control mb-2" dir="ltr" data-setting="qr_link" placeholder="لينك فيسبوك / موقع / رقم تليفون">
                         <input type="text" class="ns-form-control mb-2" data-setting="qr_link_label" placeholder="الكلام تحت الكود (مثلاً: تابعنا)">
@@ -638,6 +737,7 @@
                 <div class="pane-title">
                     <div><i class="fas fa-print text-warning me-1"></i> <span>إعدادات الطباعة ومعاينة الفاتورة</span></div>
                 </div>
+                <div class="small fw-bold mb-2" style="color:#0d7a36;background:#f0faf4;border:1px solid #bfe5cd;border-radius:8px;padding:6px 10px"><i class="fas fa-desktop me-1"></i> الطابعة والاحتياطية والورق والهوامش والقص وفتح الدرج بتتحفظ <b>للجهاز ده بس</b> (الرئيسي والتابع كل واحد بإعداداته)، وشكل الفاتورة مشترك.</div>
                 <section class="print-template-card">
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                         <div>
@@ -694,6 +794,9 @@
                         <div class="form-group-grid">
                             <label class="form-check fw-bold setting-field"><input class="form-check-input" type="checkbox" data-setting="print_silent"> عرض الفاتورة بدون طباعة</label>
                             <label class="form-check fw-bold setting-field"><input class="form-check-input" type="checkbox" data-setting="printer_backup_auto"> التحويل تلقائياً للطابعة الاحتياطية</label>
+                            <label class="form-check fw-bold setting-field" title="فعّلها لو الطابعة بتقص في أول الفاتورة أو مش بتقص: اقفل القص من درايفر الطابعة والبرنامج هيقص بعد آخر سطر"><input class="form-check-input" type="checkbox" data-setting="app_cut"> القص من البرنامج بعد آخر سطر</label>
+                            <label class="form-check fw-bold setting-field" title="لو الجهاز ده بيطبع فراغ كبير فوق الفاتورة (طابعات زي إبسون TM-T20): البرنامج يبعت صفحة رول كاملة 80×297 والفاتورة فوق، وخلّي Paper Reduction في الدرايفر على Bottom margin أو Top &amp; Bottom"><input class="form-check-input" type="checkbox" data-setting="print_roll_page"> طابعة إبسون (فراغ فوق الفاتورة): اطبع على صفحة رول كاملة</label>
+                            <label class="form-check fw-bold setting-field" title="الدرج المتوصل بالطابعة الأساسية بيفتح مع طباعة فاتورة البيع، وF11 في البيع بيفتحه من غير طباعة (وبيتسجل تنبيه للمدير)"><input class="form-check-input" type="checkbox" data-setting="drawer_with_print"> فتح الدرج مع طباعة الفاتورة</label>
                             @foreach (['printer_primary' => 'الطابعة الأساسية', 'printer_backup' => 'الطابعة الاحتياطية'] as $key => $label)
                             <label class="ns-label setting-field">{{ $label }}
                                 <select class="ns-form-control" data-setting="{{ $key }}" data-printer-select><option value="">— اختر الطابعة —</option>@if ($settings[$key] ?? '')<option>{{ $settings[$key] }}</option>@endif</select>
@@ -729,6 +832,7 @@
                             <label class="ns-label setting-field">حدود الجدول<select class="ns-form-control" data-setting="table_borders"><option value="full">كامل</option><option value="none">بدون</option><option value="horizontal">أفقي فقط</option></select></label>
                             <label class="form-check fw-bold setting-field"><input class="form-check-input" type="checkbox" data-setting="totals_border"> حدود جدول الإجماليات</label>
                             <label class="form-check fw-bold setting-field"><input class="form-check-input" type="checkbox" data-setting="show_logo"> إظهار لوجو المكان</label>
+                            <label class="ns-label setting-field">عرض اللوجو (مم)<input type="number" min="10" max="72" class="ns-form-control" data-setting="logo_size_mm"></label>
                             <label class="form-check fw-bold setting-field"><input class="form-check-input" type="checkbox" data-setting="show_invoice_barcode"> باركود رقم الفاتورة</label>
                             <label class="form-check fw-bold setting-field"><input class="form-check-input" type="checkbox" data-setting="show_qr"> إظهار QR</label>
                             <label class="form-check fw-bold setting-field"><input class="form-check-input" type="checkbox" data-setting="show_cashier"> إظهار اسم الكاشير</label>
@@ -821,15 +925,26 @@
             <!-- 4. تبويب الأمان -->
             <div class="settings-pane" id="tab-security">
                 <div class="pane-title">
-                    <div><i class="fas fa-shield-halved text-danger me-1"></i> <span>صلاحيات الكاشير والنسخ الاحتياطي</span></div>
+                    <div><i class="fas fa-sliders text-secondary me-1"></i> <span>إعدادات عامة</span></div>
                 </div>
-                <div class="setting-field" style="max-width:560px">
-                    <label class="ns-label">حذف صنف من الفاتورة المفتوحة (للكاشير اللي مالوش صلاحية)</label>
-                    <select class="ns-form-control" data-setting="cart_delete_mode">
-                        <option value="manager">يطلب باسورد المدير (الوضع الحالي)</option>
-                        <option value="log">يحذف عادي، وكل حذف يتسجل في مراجعة فواتير الكاشير</option>
-                    </select>
-                    <small class="text-muted fw-bold d-block mt-1">في الوضع التاني: كل فاتورة اتحذف منها حاجة بتظهر للمدير في (التنبيهات الأمنية ← مراجعة فواتير الكاشير) بوقت كل إضافة وحذف، والمشبوه بيطلع له تنبيه.</small>
+                {{-- مجموعات: كارت لكل مجموعة ← نافذة فيها الخيارات (اسم + مفتاح + "تفاصيل" بمثال وتحذيرات) --}}
+                <div class="gs-cards">
+                    <button type="button" class="gs-card" data-gs="gs-trade"><i class="fas fa-store"></i><b>إعدادات التجار والجملة</b><small>البيع الآجل وأسعار العملاء الخاصة</small><span class="gs-on" data-gs-count="gs-trade"></span></button>
+                    <button type="button" class="gs-card" data-gs="gs-cashier"><i class="fas fa-user-shield"></i><b>حماية الكاشير</b><small>حذف الأصناف من الفاتورة المفتوحة</small><span class="gs-on" data-gs-count="gs-cashier"></span></button>
+                </div>
+                <div class="gs-overlay" id="gsOverlay" hidden>
+                    <div class="gs-box" role="dialog" aria-modal="true">
+                        <div class="gs-head"><b id="gsTitle"></b><button type="button" class="gs-x" id="gsClose" title="إغلاق (Esc)">✕</button></div>
+                        <div class="gs-group" id="gs-trade" data-title="إعدادات التجار والجملة">
+                            <div class="gs-opt"><label class="form-check form-switch"><input class="form-check-input" type="checkbox" data-setting="sale_credit_default"><span>البيع للعميل آجل افتراضياً</span></label><button type="button" class="gs-help" data-help="sale_credit_default">تفاصيل</button></div>
+                            <div class="gs-opt"><label class="form-check form-switch"><input class="form-check-input" type="checkbox" data-setting="customer_prices_enabled"><span>سعر خاص لكل عميل</span></label><button type="button" class="gs-help" data-help="customer_prices_enabled">تفاصيل</button></div>
+                            <div class="gs-opt"><label class="form-check form-switch"><input class="form-check-input" type="checkbox" data-setting="party_link_enabled" id="gsPartyLink"><span>حساب موحّد للعميل والمورد</span></label><a class="gs-help" href="/customers/links" id="gsPartyLinkGo">الربط</a><button type="button" class="gs-help" data-help="party_link_enabled">تفاصيل</button></div>
+                        </div>
+                        <div class="gs-group" id="gs-cashier" data-title="حماية الكاشير">
+                            <div class="gs-opt"><label class="gs-sel"><span>حذف صنف من الفاتورة المفتوحة</span><select class="ns-form-control" data-setting="cart_delete_mode"><option value="manager">يطلب باسورد المدير</option><option value="log">يحذف عادي ويتسجل للمراجعة</option></select></label><button type="button" class="gs-help" data-help="cart_delete_mode">تفاصيل</button></div>
+                        </div>
+                        <div class="gs-foot">التغيير بيتحفظ لوحده</div>
+                    </div>
                 </div>
             </div>
 
@@ -842,6 +957,8 @@
                         <div class="text-muted">تاريخه: <span class="en-digit" id="updDate">-</span></div>
                         <div class="text-muted" id="updShell"></div>
                     </div>
+                    <div id="updCard" class="mb-3"></div>
+                    <details class="mb-2"><summary class="text-muted fw-bold" style="cursor:pointer">تحديث يدوي (ملف ZIP أو رابط) للدعم الفني</summary>
                     <p class="text-muted fw-bold mb-3">قبل أي تحديث بيتاخد نسخة احتياطية مشفرة (.nsbak) تلقائياً، وبعدها يتم استبدال ملفات البرنامج وتحديث قاعدة البيانات. بيانات المحل (الفواتير والأصناف والعملاء) لا تُمسح.</p>
                     <div class="row g-3">
                         <div class="col-md-6">
@@ -859,6 +976,7 @@
                             </div>
                         </div>
                     </div>
+                    </details>
                     <div class="mt-3 small fw-bold" id="updStatus"></div>
                     <div class="mt-2 small text-muted" id="updBackups"></div>
                 </div>
@@ -887,31 +1005,10 @@
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const dbSettings = @json($settings);
-            const persistedSettings = @json($persistedSettings);
-            const settingsKey = 'nextstore.settings.whatsapp.v1';
-            const whatsappOfflineQueueKey = 'nextstore.whatsapp.queue.v1';
-            const whatsappBridgeSecurityKey = 'nextstore.whatsapp.bridge.secret.v1';
-            const BRIDGE_BASE_URL = 'http://127.0.0.1:4895';
 
-            const setStoreName = document.getElementById('setStoreName');
-            const setWalletNumber = document.getElementById('setWalletNumber');
-            const setEstimatedMinutes = document.getElementById('setEstimatedMinutes');
-            const setEnabledOnDelivery = document.getElementById('setEnabledOnDelivery');
-            const setOwnerAlert = document.getElementById('setOwnerAlert');
             const btnSaveSettings = document.getElementById('btnSaveSettings');
-            const queueCountBadge = document.getElementById('queueCountBadge');
             const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 
-            const btnGenerateQR = document.getElementById('btnGenerateQR');
-            const btnCheckBridgeStatus = document.getElementById('btnCheckBridgeStatus');
-            const btnSendTestMsg = document.getElementById('btnSendTestMsg');
-            const btnDisconnectWA = document.getElementById('btnDisconnectWA');
-            const qrCodeContainer = document.getElementById('qrCodeContainer');
-            const badgeStatus = document.getElementById('badgeStatus');
-            const bridgeStatusHint = document.getElementById('bridgeStatusHint');
-
-            let pollTimer = null;
-            let isLoggingOut = false;
             const printTemplateType = document.getElementById('printTemplateType');
             const printTemplateFields = Array.from(document.querySelectorAll('[data-template-setting]'));
             let printTemplates = dbSettings.print_templates && typeof dbSettings.print_templates === 'object'
@@ -948,21 +1045,6 @@
                 });
             });
 
-            function getOrCreateBridgeSecret() {
-                let token = localStorage.getItem(whatsappBridgeSecurityKey);
-                if (!token) {
-                    const arr = new Uint8Array(24);
-                    if (window.crypto && window.crypto.getRandomValues) {
-                        window.crypto.getRandomValues(arr);
-                        token = Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
-                    } else {
-                        token = `ns-sec-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-                    }
-                    localStorage.setItem(whatsappBridgeSecurityKey, token);
-                }
-                return token;
-            }
-
             const tabBtns = document.querySelectorAll('.settings-tab-btn');
             const panes = document.querySelectorAll('.settings-pane');
             tabBtns.forEach(btn => {
@@ -973,17 +1055,6 @@
                     document.getElementById(this.getAttribute('data-target')).classList.add('active');
                 });
             });
-
-            function updateQueueBadge() {
-                try {
-                    const raw = localStorage.getItem(whatsappOfflineQueueKey);
-                    const queue = raw ? JSON.parse(raw) : [];
-                    const count = Array.isArray(queue) ? queue.length : 0;
-                    queueCountBadge.textContent = `طابور الانتظار: ${count}`;
-                } catch (e) {
-                    queueCountBadge.textContent = `طابور الانتظار: 0`;
-                }
-            }
 
             function activePrintTemplate() {
                 const key = printTemplateType.value;
@@ -1064,21 +1135,6 @@
                     if (input.type === 'checkbox') input.checked = Boolean(dbSettings[key]);
                     else input.value = dbSettings[key] ?? '';
                 });
-
-                try {
-                    const raw = localStorage.getItem(settingsKey);
-                    if (raw) {
-                        const data = JSON.parse(raw);
-                        if (!persistedSettings.includes('whatsapp_store_name') && data.storeName) setStoreName.value = data.storeName;
-                        if (!persistedSettings.includes('whatsapp_wallet_number') && data.walletNumber) setWalletNumber.value = toEnglishDigits(data.walletNumber);
-                        if (!persistedSettings.includes('whatsapp_estimated_minutes') && data.estimatedMinutes) setEstimatedMinutes.value = toEnglishDigits(data.estimatedMinutes);
-                        if (!persistedSettings.includes('whatsapp_delivery_enabled') && data.enabledOnDelivery !== undefined) setEnabledOnDelivery.checked = Boolean(data.enabledOnDelivery);
-                        const ownerAlertVal = data.ownerSelfAlertOnInvalidPhone !== undefined ? data.ownerSelfAlertOnInvalidPhone : data.ownerAlertOnInvalidPhone;
-                        if (!persistedSettings.includes('whatsapp_owner_alert') && ownerAlertVal !== undefined) setOwnerAlert.checked = Boolean(ownerAlertVal);
-                    }
-                } catch (e) {
-                    console.error('Error loading settings:', e);
-                }
                 document.querySelectorAll('[data-image-preview]').forEach(preview => {
                     const url = dbSettings[preview.dataset.imagePreview];
                     preview.src = url || '';
@@ -1086,36 +1142,7 @@
                 });
                 loadPrintTemplateForm();
                 loadPagePrintForm();
-                updateQueueBadge();
                 updateReceiptPreview();
-            }
-
-            function saveSettings(silent = false) {
-                const walletClean = toEnglishDigits(setWalletNumber.value.trim()) || '01070110285';
-                const minsClean = Math.max(1, parseInt(toEnglishDigits(setEstimatedMinutes.value), 10) || 10);
-                const isCurrentlyConnected = badgeStatus.classList.contains('connected') && !isLoggingOut;
-
-                const payload = {
-                    enabledOnDelivery: setEnabledOnDelivery.checked,
-                    storeName: setStoreName.value.trim() || 'عطارة التقوى',
-                    walletNumber: walletClean,
-                    estimatedMinutes: minsClean,
-                    ownerSelfAlertOnInvalidPhone: setOwnerAlert.checked,
-                    ownerAlertOnInvalidPhone: setOwnerAlert.checked,
-                    isConnected: isCurrentlyConnected,
-                    connectedPhone: isCurrentlyConnected ? (badgeStatus.getAttribute('data-phone') || '') : '',
-                    bridgeEndpoint: `${BRIDGE_BASE_URL}/api/whatsapp/send`
-                };
-                localStorage.setItem(settingsKey, JSON.stringify(payload));
-                if (!silent) {
-                    Swal.fire({
-                        title: 'تم الحفظ بنجاح!',
-                        text: 'تم تحديث إعدادات الواتساب ورقم المحفظة وتطبيقها فوراً على شاشة البيع.',
-                        icon: 'success',
-                        timer: 1400,
-                        showConfirmButton: false
-                    });
-                }
             }
 
             function collectSettings() {
@@ -1130,13 +1157,16 @@
 
             async function saveAllSettings(showSuccess = true, quiet = false) {
                 savePrintTemplateForm();
-                const formData = new FormData();
-                Object.entries(collectSettings()).forEach(([key, value]) => {
-                    formData.append(`settings[${key}]`, typeof value === 'boolean' ? (value ? '1' : '0') : String(value));
-                });
-                formData.append('settings[print_templates]', JSON.stringify(printTemplates));
                 savePagePrintForm();
-                formData.append('settings[page_print_templates]', JSON.stringify(pagePrintTemplates));
+                const formData = new FormData(), sent = [...changedKeys], all = { ...collectSettings(), print_templates: JSON.stringify(printTemplates), page_print_templates: JSON.stringify(pagePrintTemplates) };
+                const hasImage = [...document.querySelectorAll('[data-image-upload]')].some(i => i.files && i.files[0]);
+                if (!sent.length && !hasImage) {
+                    if (showSuccess) await Swal.fire({ icon: 'success', title: 'كل حاجة محفوظة', timer: 1100, showConfirmButton: false });
+                    return true;
+                }
+                // اللي اتغير بس: باقي الإعدادات ما تتلمسش (خانة ما اتملتش أو جهاز تاني غيّرها كانت بتتكتب فوق المحفوظ)
+                (sent.length ? sent : ['shop_name']).forEach(key => formData.append(`settings[${key}]`, typeof all[key] === 'boolean' ? (all[key] ? '1' : '0') : String(all[key])));
+                changedKeys.clear();
                 document.querySelectorAll('[data-image-upload]').forEach(input => {
                     if (input.files && input.files[0]) {
                         formData.append(`images[${input.dataset.imageUpload}]`, input.files[0]);
@@ -1169,13 +1199,13 @@
                         preview.src = dbSettings[input.dataset.imageUpload] || '';
                         preview.classList.toggle('d-none', !dbSettings[input.dataset.imageUpload]);
                     });
-                    saveSettings(true);
                     updateReceiptPreview();
                     if (showSuccess) {
                         await Swal.fire({ icon: 'success', title: 'تم الحفظ', text: 'تم حفظ الإعدادات في قاعدة البيانات.', timer: 1300, showConfirmButton: false });
                     }
                     return true;
                 } catch (error) {
+                    sent.forEach(k => changedKeys.add(k)); // ما اتحفظتش، تتبعت مع المحاولة الجاية
                     lastSaveError = error.message || 'تحقق من الاتصال ثم أعد المحاولة.';
                     if (!quiet) await Swal.fire({ icon: 'error', title: 'تعذر الحفظ', text: lastSaveError });
                     return false;
@@ -1190,6 +1220,12 @@
             let autosaveRunning = false;
             let autosavePending = false;
             let settingsDirty = false;
+            const changedKeys = new Set();
+            function markChanged(t) {
+                const key = t.closest('[data-setting]')?.dataset.setting || (t.closest('[data-template-setting]') ? 'print_templates' : t.closest('[data-page-setting]') ? 'page_print_templates' : null);
+                if (key) changedKeys.add(key);
+                scheduleAutosave();
+            }
             const autosaveStatus = document.getElementById('autosaveStatus');
             function setAutosaveStatus(state, text) {
                 autosaveStatus.className = `autosave-status is-${state}`;
@@ -1214,8 +1250,8 @@
                 if (autosavePending) { autosavePending = false; return runAutosave(); }
                 return ok;
             }
-            document.addEventListener('input', e => { if (e.target.closest('[data-setting], [data-template-setting], [data-page-setting]')) scheduleAutosave(); });
-            document.addEventListener('change', e => { if (e.target.closest('[data-setting], [data-template-setting], [data-page-setting], [data-image-upload]')) scheduleAutosave(); });
+            document.addEventListener('input', e => { if (e.target.closest('[data-setting], [data-template-setting], [data-page-setting]')) markChanged(e.target); });
+            document.addEventListener('change', e => { if (e.target.closest('[data-setting], [data-template-setting], [data-page-setting], [data-image-upload]')) markChanged(e.target); });
             window.addEventListener('beforeunload', e => {
                 if (settingsDirty || autosaveRunning) {
                     runAutosave();
@@ -1348,229 +1384,6 @@
                 panes.forEach(pane => pane.classList.toggle('active', pane === targetPane));
                 tabBtns.forEach(button => button.classList.toggle('active', button.dataset.target === targetPane.id));
             });
-
-            // =========================================================================
-            // الاتصال المباشر بسيرفر الـ Node.js المحلي (بدون هيدرز تسبب CORS Error)
-            // =========================================================================
-            async function fetchBridgeQR(requestNew = false) {
-                try {
-                    const url = requestNew
-                        ? `${BRIDGE_BASE_URL}/api/whatsapp/generate-qr?force=1`
-                        : `${BRIDGE_BASE_URL}/api/whatsapp/generate-qr`;
-
-                    const response = await fetch(url, {
-                        method: 'GET',
-                        headers: {
-                            'Accept': 'application/json',
-                            'X-NextStore-Bridge-Token': getOrCreateBridgeSecret()
-                        }
-                    });
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    const data = await response.json();
-                    renderBridgeState(data);
-                    return data;
-                } catch (err) {
-                    setOfflineBridgeUI();
-                    return null;
-                }
-            }
-
-            function renderBridgeState(data) {
-                if (!data) return;
-
-                if (isLoggingOut && data.status === 'CONNECTED') {
-                    return;
-                }
-
-                if (data.status === 'CONNECTED') {
-                    const phone = data.connectedPhone || 'متصل';
-                    badgeStatus.className = 'connection-status-badge connected en-digit';
-                    badgeStatus.innerHTML = `<i class="fas fa-circle-check"></i> متصل (${phone})`;
-                    badgeStatus.setAttribute('data-phone', phone);
-                    bridgeStatusHint.innerHTML = `<span class="text-success fw-bold"><i class="fas fa-check-circle"></i> الجسر متصل وجاهز لإرسال فواتير التوصيل تلقائياً في الخلفية.</span>`;
-                    qrCodeContainer.innerHTML = `
-                        <div class="text-success text-center p-2">
-                            <i class="fab fa-whatsapp fa-4x mb-2"></i>
-                            <div class="fw-bold">متصل بالواتساب</div>
-                            <small class="text-muted en-digit d-block mt-1">${phone}</small>
-                        </div>
-                    `;
-                    btnGenerateQR.classList.add('d-none');
-                    btnDisconnectWA.classList.remove('d-none');
-                    btnSendTestMsg.classList.remove('d-none');
-                    saveSettings(true);
-                    flushPendingQueueIfConnected();
-                    return;
-                }
-
-                if (data.status === 'QR_READY' && data.qrDataUrl) {
-                    isLoggingOut = false;
-                    badgeStatus.className = 'connection-status-badge connecting';
-                    badgeStatus.innerHTML = `<i class="fas fa-qrcode"></i> بانتظار مسح الكود...`;
-                    badgeStatus.removeAttribute('data-phone');
-                    bridgeStatusHint.innerHTML = `افتح <b>واتساب</b> على هاتفك &larr; <b>الأجهزة المرتبطة</b> &larr; <b>ربط جهاز</b> وامسح الكود الظاهر.`;
-                    qrCodeContainer.innerHTML = `
-                        <img src="${data.qrDataUrl}" alt="WhatsApp QR Code" />
-                    `;
-                    btnGenerateQR.classList.remove('d-none');
-                    btnGenerateQR.innerHTML = `<i class="fas fa-rotate"></i> تحديث الـ QR Code`;
-                    btnDisconnectWA.classList.add('d-none');
-                    btnSendTestMsg.classList.add('d-none');
-                    saveSettings(true);
-                    return;
-                }
-
-                badgeStatus.className = 'connection-status-badge disconnected';
-                badgeStatus.innerHTML = `<i class="fas fa-circle-xmark"></i> غير متصل`;
-                badgeStatus.removeAttribute('data-phone');
-                bridgeStatusHint.textContent = data.message || 'يقوم السيرفر المحلي بتجهيز كود الربط الجديد، يرجى الانتظار ثوانٍ...';
-                qrCodeContainer.innerHTML = `
-                    <div class="spinner-border text-success" role="status"></div>
-                    <small class="text-muted fw-bold mt-2">جاري توليد QR الحقيقي...</small>
-                `;
-                btnGenerateQR.classList.remove('d-none');
-                btnGenerateQR.innerHTML = `<i class="fas fa-qrcode"></i> توليد كود الربط (QR Code)`;
-                btnDisconnectWA.classList.add('d-none');
-                btnSendTestMsg.classList.add('d-none');
-                saveSettings(true);
-            }
-
-            function setOfflineBridgeUI() {
-                badgeStatus.className = 'connection-status-badge disconnected';
-                badgeStatus.innerHTML = `<i class="fas fa-plug-circle-xmark"></i> السيرفر المحلي غير مشغل`;
-                badgeStatus.removeAttribute('data-phone');
-                bridgeStatusHint.innerHTML = `<span class="text-danger fw-bold">لم يتم العثور على السيرفر المحلي على البورت 4895! شغّل الأمر <code class="en-digit">node server.js</code> أولاً.</span>`;
-                qrCodeContainer.innerHTML = `
-                    <i class="fas fa-server text-danger fa-2x mb-1"></i>
-                    <span class="text-danger fw-bold small">شغّل node server.js</span>
-                    <small class="text-muted" style="font-size:11px;">المنفذ 127.0.0.1:4895 مغلق</small>
-                `;
-                btnGenerateQR.classList.remove('d-none');
-                btnGenerateQR.innerHTML = `<i class="fas fa-qrcode"></i> توليد كود الربط (QR Code)`;
-                btnDisconnectWA.classList.add('d-none');
-                btnSendTestMsg.classList.add('d-none');
-            }
-
-            async function performLogoutAndGetFreshQR() {
-                isLoggingOut = true;
-
-                // تصفير الواجهة فوراً إلى "غير متصل"
-                badgeStatus.className = 'connection-status-badge disconnected';
-                badgeStatus.innerHTML = `<i class="fas fa-circle-xmark"></i> غير متصل`;
-                badgeStatus.removeAttribute('data-phone');
-                btnDisconnectWA.classList.add('d-none');
-                btnSendTestMsg.classList.add('d-none');
-                btnGenerateQR.classList.remove('d-none');
-                qrCodeContainer.innerHTML = `
-                    <div class="spinner-border text-success" role="status"></div>
-                    <small class="text-muted fw-bold mt-2">جاري فصل الجلسة وتوليد QR جديد...</small>
-                `;
-                saveSettings(true);
-
-                try {
-                    await fetch(`${BRIDGE_BASE_URL}/api/whatsapp/logout`, {
-                        method: 'POST',
-                        headers: {
-                            'X-NextStore-Bridge-Token': getOrCreateBridgeSecret()
-                        }
-                    });
-                } catch (e) {}
-
-                // الانتظار قليلاً حتى ينهي السيرفر إغلاق الجلسة ثم طلب QR جديد
-                for (let i = 0; i < 5; i++) {
-                    await new Promise(r => setTimeout(r, 1500));
-                    const state = await fetchBridgeQR(true);
-                    if (state && state.status === 'QR_READY' && state.qrDataUrl) {
-                        isLoggingOut = false;
-                        break;
-                    }
-                }
-                isLoggingOut = false;
-            }
-
-            btnGenerateQR.addEventListener('click', async function() {
-                btnGenerateQR.disabled = true;
-                isLoggingOut = false;
-                qrCodeContainer.innerHTML = `
-                    <div class="spinner-border text-success" role="status"></div>
-                    <small class="text-muted fw-bold mt-1">جاري طلب الـ QR من 127.0.0.1:4895...</small>
-                `;
-                await fetchBridgeQR(true);
-                btnGenerateQR.disabled = false;
-            });
-
-            btnCheckBridgeStatus.addEventListener('click', () => {
-                isLoggingOut = false;
-                fetchBridgeQR(false);
-            });
-
-            btnSendTestMsg.addEventListener('click', async function() {
-                saveSettings(true);
-                try {
-                    const res = await fetch(`${BRIDGE_BASE_URL}/api/whatsapp/send`, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-NextStore-Bridge-Token': getOrCreateBridgeSecret()
-                        },
-                        body: JSON.stringify({
-                            id: `wa-test-${Date.now()}`,
-                            targetType: 'SELF_OWNER',
-                            recipientJid: 'SELF_CONNECTED_NUMBER',
-                            invoiceNumber: 'TEST',
-                            message: `✅ *رسالة اختبار من نظام NextStore SaaS*\nالمتجر: ${setStoreName.value}\nرقم المحفظة المعتمد: ${setWalletNumber.value}\nالربط المحلي يعمل بنجاح 100%!`
-                        })
-                    });
-                    const json = await res.json();
-                    if (res.ok && json.ok) {
-                        Swal.fire('تم الإرسال!', 'تم إرسال رسالة تجريبية إلى رقم الواتساب المربوط بنجاح.', 'success');
-                    } else {
-                        await performLogoutAndGetFreshQR();
-                        Swal.fire('الجلسة مفصولة', 'تم فك ارتباط الهاتف، وتم تحويل الحالة إلى غير متصل وتوليد كود QR جديد.', 'warning');
-                    }
-                } catch (e) {
-                    Swal.fire('خطأ اتصال', 'تأكد أن سيرفر Node.js يعمل على البورت 4895.', 'error');
-                }
-            });
-
-            btnDisconnectWA.addEventListener('click', function() {
-                Swal.fire({
-                    title: 'فصل حساب الواتساب؟',
-                    text: 'سيتم تسجيل الخروج من جلسة الواتساب الحالية وإظهار كود QR جديد.',
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonColor: '#dc2626',
-                    cancelButtonColor: '#64748b',
-                    confirmButtonText: 'نعم، فصل الحساب',
-                    cancelButtonText: 'تراجع'
-                }).then(async (res) => {
-                    if (!res.isConfirmed) return;
-                    await performLogoutAndGetFreshQR();
-                    Swal.fire('تم الفصل', 'تم قطع الاتصال بجلسة الواتساب وتجهيز باركود جديد.', 'info');
-                });
-            });
-
-            async function flushPendingQueueIfConnected() {
-                try {
-                    const raw = localStorage.getItem(whatsappOfflineQueueKey);
-                    if (!raw) return;
-                    const queue = JSON.parse(raw);
-                    if (!Array.isArray(queue) || queue.length === 0) return;
-                    localStorage.removeItem(whatsappOfflineQueueKey);
-                    updateQueueBadge();
-                    for (const item of queue) {
-                        await fetch(`${BRIDGE_BASE_URL}/api/whatsapp/send`, {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'X-NextStore-Bridge-Token': getOrCreateBridgeSecret()
-                            },
-                            body: JSON.stringify(item)
-                        });
-                    }
-                } catch (e) {}
-            }
-
             async function exitPage() {
                 if (settingsDirty && !(await runAutosave())) return;
                 if (window.history.length > 1) {
@@ -1594,13 +1407,6 @@
 
             loadSettings();
             loadPrinters();
-            fetchBridgeQR(false);
-            pollTimer = setInterval(() => {
-                if (!isLoggingOut) {
-                    fetchBridgeQR(false);
-                }
-                updateQueueBadge();
-            }, 3000);
 
             // ===== تحديث النظام =====
             const updStatus = document.getElementById('updStatus');
@@ -1617,7 +1423,7 @@
                 };
                 document.querySelector(`[name="netMode"][value="${n.mode}"]`).checked = true;
                 document.getElementById('netServer').value = n.server || '';
-                document.getElementById('netThisIps').textContent = (n.ips.length ? n.ips : ['غير متصل بشبكة']).map(ip => `${ip}:${n.port}`).join('   ');
+                document.getElementById('netThisIps').textContent = n.ips.length ? n.ips.map(x => `${x.ip}:${n.port} (${x.wifi ? 'واي فاي' : 'كابل'})`).join('   ') : 'غير متصل بشبكة';
                 document.querySelectorAll('[name="netMode"]').forEach(r => r.addEventListener('change', sync));
                 sync();
                 document.getElementById('netSave').addEventListener('click', async () => {
@@ -1640,6 +1446,103 @@
                 document.getElementById('updBackups').textContent = d.backups.length ? `آخر نسخ احتياطية قبل التحديث: ${d.backups.join(' ، ')}` : '';
                 const info = await window.electronAPI?.getAppInfo?.();
                 if (info) document.getElementById('updShell').textContent = `برنامج سطح المكتب: ${info.shellVersion}`;
+                showLatest(info && info.shellVersion);
+            }
+            // آخر إصدار من سيرفر NextStore: كارت فيه الجديد وزرار تحميل وتثبيت (تحميل كامل الأول، وبعدين نسخة احتياطية، وبعدين تثبيت)
+            // ===== إعدادات عامة: المجموعات والتفاصيل =====
+            const GS_HELP = {
+                sale_credit_default: { t: 'البيع للعميل آجل افتراضياً',
+                    what: 'أول ما تختار عميل في شاشة البيع، الفاتورة بتتحوّل لوحدها "آجل" على حسابه وتظهر شارة حمرا "آجل". من غير عميل الفاتورة بتفضل نقدي زي ما هي.',
+                    ex: 'تاجر جملة بيبيع لعم حسن بالحساب: يختار حسن (F2) ويضرب الأصناف ويحفظ، والفاتورة تتضاف على رصيده من غير ما يغيّر الدفع كل مرة. لو حسن دفع كاش النهارده، غيّرها لنقدي من F12.',
+                    warn: 'الكاشير اللي مالوش صلاحية "البيع آجل" هيطلب باسورد المدير. اتأكد إنك اخترت العميل الصح قبل الحفظ لأن المبلغ بيتضاف على حسابه.' },
+                customer_prices_enabled: { t: 'سعر خاص لكل عميل',
+                    what: 'لما تعدّل سعر صنف في البيع لعميل مسجّل، البرنامج يسألك: "للفاتورة دي بس" (Enter) ولا "سعر دايم للعميل". الدايم بيطلع للعميل ده لوحده كل مرة، والعملاء التانيين بياخدوا السعر العادي. القطعة والعلبة كل واحدة ليها سعرها لوحدها.',
+                    ex: 'الفلفل بـ 500 للكل، وأحمد بتبيعه له بـ 480: عدّل السعر لـ 480 واختار "سعر دايم لأحمد". المرة الجاية أحمد يطلع له 480 ومحمد 500. لو اشتريت الفلفل وسعر البيع بقى 520 (زيادة 4%)، أحمد يبقى 499.20 لوحده بنفس النسبة.',
+                    warn: 'حفظ السعر الدايم محتاج صلاحية تعديل السعر أو باسورد المدير. لو التكلفة زادت وسعر عميل بقى أقل منها، هيظهر "أقل من التكلفة" بالأحمر على السطر في البيع، وتحذير بعد حفظ فاتورة المشتريات بأسماء العملاء. لو فيه عرض على الصنف، العميل ياخد الأرخص.' },
+                party_link_enabled: { t: 'حساب موحّد للعميل والمورد',
+                    what: 'لو فيه حد بتبيع له وبتشتري منه (عميل ومورد في نفس الوقت)، بتربط حسابه كعميل بحسابه كمورد فيبقى ليه رصيد واحد صافي وكشف حساب واحد. في إضافة عميل أو مورد هيظهر خيار "عميل ومورد (حساب واحد)" يسجّله في الاتنين مرة واحدة. الحسابين بيفضلوا زي ما هم (الفواتير والتقارير ما بتتغيرش) والصافي بيتحسب منهم.',
+                    ex: 'اشتريت من أحمد آجل بـ 1000 ← ليه عندك 1000. بعت له آجل بـ 500 ← الصافي: ليه عندك 500 بس. لو اتفقتوا تقفلوا الحساب على كده، زرار "مقاصة" بيسجّل سند واحد يخصم 500 من الحسابين.',
+                    warn: 'الربط وفكه والمقاصة للمدير بس وكل واحدة بتتسجل وبتطلّع تنبيه. العميل يتربط بمورد واحد بس، والمورد النقدي ما يتربطش. لو قفلت الميزة الربط بيفضل محفوظ ويرجع لو فعّلتها تاني.' },
+                cart_delete_mode: { t: 'حذف صنف من الفاتورة المفتوحة',
+                    what: 'بيحدد الكاشير اللي مالوش صلاحية الحذف يعمل إيه لما يشيل صنف من فاتورة لسه ما اتحفظتش: يطلب باسورد المدير، ولا يحذف عادي والبرنامج يسجّل كل حاجة للمراجعة.',
+                    ex: 'في وضع "يتسجل للمراجعة": الكاشير ضرب 3 أصناف وشال واحد قبل الحفظ ← الفاتورة تظهر للمدير في التنبيهات الأمنية ← مراجعة فواتير الكاشير بوقت كل إضافة وحذف.',
+                    warn: 'وضع المراجعة أسرع للكاشير لكن محتاج المدير يراجع بنفسه. الحالات المشبوهة (حذف 3 أصناف أو نص قيمة الفاتورة أو مسح كامل) بتطلّع تنبيه للمدير على طول.' },
+            };
+            const gsOverlay = document.getElementById('gsOverlay');
+            const gsCount = () => document.querySelectorAll('[data-gs-count]').forEach(el => {
+                const g = document.getElementById(el.dataset.gsCount), checks = g.querySelectorAll('input[type=checkbox]'), on = [...checks].filter(c => c.checked).length;
+                el.textContent = checks.length ? (on ? `${on} من ${checks.length} شغّال` : 'مقفول') : '';
+            });
+            function gsOpen(id) {
+                document.querySelectorAll('.gs-group').forEach(g => g.hidden = g.id !== id);
+                document.getElementById('gsTitle').textContent = document.getElementById(id).dataset.title;
+                gsOverlay.hidden = false;
+                document.querySelector(`#${id} input, #${id} select`)?.focus();
+            }
+            const gsClose = () => { gsOverlay.hidden = true; gsCount(); };
+            document.querySelectorAll('[data-gs]').forEach(b => b.onclick = () => gsOpen(b.dataset.gs));
+            document.getElementById('gsClose').onclick = gsClose;
+            gsOverlay.addEventListener('click', e => { if (e.target === gsOverlay) gsClose(); });
+            window.addEventListener('keydown', e => { if (e.key === 'Escape' && !gsOverlay.hidden && !document.querySelector('.swal2-container')) { e.preventDefault(); e.stopImmediatePropagation(); gsClose(); } }, true);
+            gsOverlay.addEventListener('change', gsCount);
+            document.querySelectorAll('.gs-help[data-help]').forEach(b => b.onclick = () => { // لينك "الربط" نفس الشكل من غير تفاصيل
+                const h = GS_HELP[b.dataset.help];
+                Swal.fire({ title: h.t, confirmButtonText: 'فهمت', confirmButtonColor: '#119744', width: 560,
+                    html: `<div class="gs-doc"><h6>بيعمل إيه؟</h6><div>${h.what}</div><h6>مثال عملي</h6><div class="ex">${h.ex}</div><h6>خلي بالك</h6><div class="wr">${h.warn}</div></div>` });
+            });
+            setTimeout(gsCount, 800); // بعد ما الإعدادات تتملى
+            // تفعيل الحساب الموحّد ← سؤال: فيه ناس متسجلين عميل ومورد؟ أيوه ← شاشة الربط
+            document.getElementById('gsPartyLink').addEventListener('change', async function () {
+                if (!this.checked) return;
+                const r = await Swal.fire({ title: 'حساب موحّد للعميل والمورد', html: 'عندك حد متسجل <b>عميل</b> ومتسجل كمان <b>مورد</b> وهما نفس الشخص؟', showDenyButton: true,
+                    confirmButtonText: 'أيوه، اربطهم دلوقتي', denyButtonText: 'لأ، مفيش', confirmButtonColor: '#119744', denyButtonColor: '#64748b' });
+                if (r.isConfirmed) setTimeout(() => { location.href = '/customers/links'; }, 1500); // بعد ما التفعيل يتحفظ
+                else Swal.fire({ icon: 'success', title: 'اتفعّلت', text: 'خيار "عميل ومورد (حساب واحد)" هيظهر في إضافة العملاء والموردين. ولو افتكرت حد بعدين: زرار "الربط" جنب الخيار.', timer: 3500, showConfirmButton: false });
+            });
+
+            async function showLatest(device) {
+                const box = document.getElementById('updCard');
+                box.innerHTML = '<div class="text-muted fw-bold"><i class="fas fa-spinner fa-spin"></i> بيدور على تحديثات...</div>';
+                // السؤال بيحصل في الخلفية على الجهاز (pending)، فبنسأل تاني كل ثانية ونص لحد ما نتيجة أحدث من دلوقتي توصل (20 ثانية بالكتير)
+                const q = fresh => fetch('/api/system/update/check?' + (fresh ? 'fresh=1&' : '') + (device ? 'device=' + encodeURIComponent(device) : ''), { headers: { Accept: 'application/json' } }).then(r => r.json()).catch(() => ({}));
+                const t0 = Math.floor(Date.now() / 1000) - 2;
+                let d = await q(true);
+                for (let i = 0; i < 13 && d.pending && !(d.checkedAt >= t0); i++) { await new Promise(r => setTimeout(r, 1500)); d = await q(false); }
+                if (!d.ok && !d.reachable) return box.innerHTML = `<div class="text-danger fw-bold">${escapeHtmlSafe(d.message || 'تعذر الوصول لسيرفر التحديثات.')}</div>`;
+                if (!d.newer) return box.innerHTML = `<div class="p-3 rounded fw-bold" style="background:#f0faf4;border:1px solid #bfe5cd;color:#0d7a36"><i class="fas fa-circle-check me-1"></i> البرنامج على آخر نسخة (${escapeHtmlSafe(d.current)})</div>`;
+                const L = d.latest, notes = String(L.notes || '').split(/\n+/).map(s => s.replace(/^[-•*]\s*/, '').trim()).filter(Boolean);
+                box.innerHTML = `<div class="p-3 rounded" style="border:2px solid #119744;background:#fff">
+                    <div class="d-flex align-items-center gap-2 mb-2"><span class="badge" style="background:#119744;font-size:13px">جديد</span><b class="fs-5">نسخة <span class="en-digit">${escapeHtmlSafe(L.version)}</span></b>
+                        <small class="text-muted ms-auto en-digit">${escapeHtmlSafe(L.date || '')} · ${L.size ? (L.size / 1048576).toFixed(0) + ' MB' : ''}</small></div>
+                    ${notes.length ? `<ul class="fw-bold mb-3" style="color:#334155">${notes.slice(0, 12).map(n => `<li>${escapeHtmlSafe(n)}</li>`).join('')}</ul>` : ''}
+                    <div class="progress mb-2 d-none" id="updBar" style="height:22px"><div class="progress-bar bg-success fw-bold" style="width:0%">0%</div></div>
+                    <button type="button" class="btn btn-success fw-bold px-4" id="btnInstallUpd"><i class="fas fa-download me-1"></i> ${window.electronAPI?.updateDownload ? 'تحميل وتثبيت' : 'تحميل الملف'}</button>
+                    <small class="d-block text-muted fw-bold mt-2">التحديث بيتحمّل كامل الأول، ولو النت فصل البرنامج بيفضل زي ما هو. حدّث الجهاز الرئيسي الأول وبعده أجهزة الكاشير.</small></div>`;
+                document.getElementById('btnInstallUpd').onclick = () => installUpdate(L);
+            }
+            const escapeHtmlSafe = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            async function installUpdate(L) {
+                const api = window.electronAPI;
+                if (!api?.updateDownload) return void (location.href = L.url); // متصفح: تحميل الملف بس
+                if (!navigator.onLine) return Swal.fire('مفيش إنترنت', 'التحديث محتاج إنترنت عشان يتحمّل.', 'warning');
+                const btn = document.getElementById('btnInstallUpd'), bar = document.getElementById('updBar'), fill = bar.firstElementChild;
+                btn.disabled = true; bar.classList.remove('d-none');
+                const off = api.onUpdateProgress(p => { const pc = p.total ? Math.min(100, Math.round(p.got * 100 / p.total)) : 0; fill.style.width = pc + '%'; fill.textContent = `${pc}%  (${(p.got / 1048576).toFixed(0)} / ${(p.total / 1048576).toFixed(0)} MB)`; });
+                setUpd('بيتحمّل التحديث... تقدر تكمّل شغلك بس سيب الصفحة دي مفتوحة.', 'text-primary');
+                const r = await api.updateDownload({ url: L.url, sha256: L.sha256, version: L.version, size: L.size });
+                off && off();
+                if (!r.ok) { btn.disabled = false; return setUpd(r.message, 'text-danger'); }
+                setUpd('اتحمّل كامل واتأكدنا إنه سليم ✔', 'text-success');
+                const ok = await Swal.fire({ icon: 'question', title: `تثبيت نسخة ${L.version}؟`, html: '<div style="text-align:right;line-height:2">التحديث بياخد حوالي <b>3 لـ 4 دقايق</b>، وفيهم:<br>• البرنامج هيقفل على الجهاز ده <b>والأجهزة التابعة كمان</b>، ومش هتقدر تبيع<br>• هناخد <b>نسخة احتياطية</b> الأول، وبعدين يرجع يفتح لوحده<br><b style="color:#b45309">اختار وقت مفيش فيه زباين، واتأكد إن مفيش فاتورة مفتوحة على أي جهاز.</b><br><small class="text-muted">لو اخترت "بعدين" الملف بيفضل متحمّل، وتثبّته في أي وقت من هنا من غير تحميل تاني.</small></div>', showCancelButton: true, confirmButtonText: 'تثبيت الآن', cancelButtonText: 'بعدين', confirmButtonColor: '#119744' });
+                if (!ok.isConfirmed) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-rotate me-1"></i> تثبيت النسخة (متحمّلة)'; return; }
+                const wait = (t, sub) => Swal.fire({ title: t, html: sub, allowOutsideClick: false, allowEscapeKey: false, showConfirmButton: false, didOpen: () => Swal.showLoading() });
+                wait('بياخد نسخة احتياطية...', 'ثواني وبيبدأ التثبيت، ما تقفلش البرنامج.');
+                const b = await fetch('/api/system/update/backup', { method: 'POST', headers: { 'X-CSRF-TOKEN': csrfToken, Accept: 'application/json' } }).then(x => x.json()).catch(() => ({}));
+                const fail = t => { btn.disabled = false; setUpd(t, 'text-danger'); Swal.fire({ icon: 'error', title: 'التحديث وقف', text: t, confirmButtonText: 'تمام' }); };
+                if (!b.ok) return fail(b.message || 'تعذر أخذ نسخة احتياطية، التحديث اتلغى.');
+                wait(`بيبدأ تثبيت نسخة ${escapeHtmlSafe(L.version)}`, 'البرنامج هيقفل دلوقتي، وهتظهر لك نافذة <b>"جاري تحديث NextStore"</b> لحد ما يخلص ويفتح لوحده.');
+                const i = await api.updateInstall(r.file, L.version);
+                if (!i.ok) fail(i.message);
             }
             document.querySelectorAll('[data-upd]').forEach(btn => btn.addEventListener('click', async () => {
                 const online = btn.dataset.upd === 'online';
@@ -1674,5 +1577,6 @@
     </script>
     <script src="/js/nextstore-nav.js"></script>
     <script src="/js/nextstore-alerts.js"></script>
+    <script src="/js/nextstore-whatsapp.js"></script>
 </body>
 </html>

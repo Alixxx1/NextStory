@@ -187,6 +187,17 @@
         .pos-customer-selection-mode .customer-management-column { display: none !important; }
         .pos-customer-selection-mode .pos-picker-only { display: table-cell !important; }
         .pos-customer-selection-mode .bottom-master-bar { display: none; }
+        .vip-btn { float: left; border: 1px solid #cbd5e1; background: #fff; color: #94a3b8; border-radius: 6px; font: 800 11px Arial, sans-serif; padding: 2px 7px; letter-spacing: .5px; cursor: pointer; }
+        .bal-btn { border: 1px solid #cbd5e1; background: #fff; color: #64748b; border-radius: 5px; font-size: 11px; padding: 0 5px; margin-inline-start: 6px; cursor: pointer; }
+        .bal-btn:hover { border-color: #119744; color: #119744; }
+        .pos-customer-selection-mode .bal-btn { display: none; }
+        .vip-btn:hover { border-color: #b8860b; color: #b8860b; }
+        .wag-btn { float: left; margin-left: 4px; border: 1px solid #cbd5e1; background: #fff; color: #64748b; border-radius: 6px; font: 700 11px Arial, Cairo, sans-serif; padding: 2px 6px; cursor: pointer; }
+        .wag-btn.on { color: #119744; border-color: #119744; }
+        .pos-customer-selection-mode .wag-btn { display: none; }
+        .vip-btn.on { background: #17283d; border-color: #17283d; color: #f5c518; }
+        .pos-customer-selection-mode .vip-btn:not(.on) { display: none; }
+        .pos-customer-selection-mode .vip-btn { pointer-events: none; }
 
         .customers-table th {
             background: var(--dark);
@@ -397,6 +408,7 @@
         }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
 
@@ -437,6 +449,7 @@
                 <option value="debit">مدين (عليه مبالغ)</option>
                 <option value="credit">دائن (له رصيد)</option>
                 <option value="zero">حساب خالص (0)</option>
+                <option value="vip">عملاء VIP</option>
             </select>
 
             <select class="form-select filter-select customer-management-column" id="filter-area">
@@ -482,11 +495,15 @@
                         <i class="fas fa-user-plus"></i> عميل جديد (F2)
                     </button>
                     <button type="button" class="btn btn-primary btn-bottom-action" id="btn-edit-customer" disabled>
-                        <i class="fas fa-pen-to-square"></i> تعديل بيانات (Enter)
+                        <i class="fas fa-pen-to-square"></i> تعديل بيانات
+                    </button>
+                    <button type="button" class="btn btn-primary btn-bottom-action" id="btn-customer-statement" disabled title="أو دبل كليك على العميل">
+                        <i class="fas fa-file-invoice"></i> كشف الحساب (Enter)
                     </button>
                     <button type="button" class="btn btn-danger btn-bottom-action" id="btn-delete-customer" disabled>
                         <i class="fas fa-trash"></i> <span id="lbl-delete-btn">حذف (Del)</span>
                     </button>
+                    <button type="button" class="btn btn-outline-success bg-white btn-bottom-action" id="btn-export-customers"><i class="fas fa-file-excel"></i> تصدير Excel</button>
                     <a class="btn btn-outline-info bg-white btn-bottom-action text-decoration-none" href="/customers/delivery-areas">
                         <i class="fas fa-map-location-dot"></i> مناطق التوصيل وأسعارها
                     </a>
@@ -615,6 +632,12 @@
                         </label>
                         <input type="text" class="form-control fw-bold" id="form-cust-invoice-note" placeholder="أي ملاحظة تكتب هنا ستظهر تلقائياً على فاتورة العميل في شاشة البيع...">
                     </div>
+                    @if (\App\Support\PartyLink::enabled())
+                    <label class="form-check fw-bold mt-2 p-2 ps-5 rounded" id="form-cust-also-wrap" style="background:#f0faf4;border:1px solid #bfe5cd">
+                        <input class="form-check-input" type="checkbox" id="form-cust-also-supplier"> عميل ومورد (حساب واحد)
+                        <small class="d-block text-muted">بتبيع له وبتشتري منه؟ علّم هنا ويتسجل في الموردين كمان مربوط بنفس الحساب (رصيد صافي واحد)</small>
+                    </label>
+                    @endif
                 </div>
                 <div class="modal-footer justify-content-between bg-light">
                     <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">إلغاء (Esc)</button>
@@ -746,6 +769,10 @@
                     renderAreaFilter();
                     syncSecondaryCacheForPOS();
                     renderCustomersTable();
+                    // جاي من كشف الحساب (?edit=): يفتح كل بيانات العميل، والحفظ أو الإلغاء يرجّع للكشف
+                    const ed = pageQuery.get('edit') && customers.find(c => String(c.id) === pageQuery.get('edit'));
+                    if (ed) { pageQuery.delete('edit'); selectedCustomerId = String(ed.id); openCustomerModal(ed);
+                        document.getElementById('customerFormModal').addEventListener('hidden.bs.modal', () => location.replace(`/customers/show?id=${encodeURIComponent(ed.id)}`), { once: true }); }
                 } catch (err) {
                     console.error(err);
                     Swal.fire({
@@ -882,9 +909,9 @@
                             .map((address, addressIndex) => ({ ...address, label: address.label || `عنوان بديل ${addressIndex + 1}` }))
                             .filter(address => String(address.fullAddress || '').trim());
                         const bal = Number(c.balance) || 0;
-                        const balHtml = bal <= 0 ? '•' : (c.balanceType === 'debit'
+                        const balHtml = (bal <= 0 ? '•' : (c.balanceType === 'debit'
                             ? `<span class="text-debt en-digit">مدين / ${bal.toFixed(2)}</span>`
-                            : `<span class="text-credit en-digit">دائن / ${bal.toFixed(2)}</span>`);
+                            : `<span class="text-credit en-digit">دائن / ${bal.toFixed(2)}</span>`)) + `<button type="button" class="bal-btn" data-id="${escapeHtml(c.id)}" title="تعديل الرصيد (عليه / له)">✎</button>`;
                         const extraAddressesHtml = extraAddresses.length
                             ? `<button type="button" class="customer-address-more btn-toggle-customer-addresses" data-id="${escapeHtml(c.id)}" aria-expanded="false"><i class="fas fa-map-location-dot me-1"></i> لديه ${extraAddresses.length} عنوان إضافي</button>`
                             : '<span class="text-muted">—</span>';
@@ -901,7 +928,7 @@
                                 <td class="en-digit text-muted">${idx + 1}</td>
                                 <td class="en-digit text-primary">${escapeHtml(c.code)}</td>
                                 <td class="en-digit">${escapeHtml(phones)}</td>
-                                <td class="fw-bold text-dark text-start">${escapeHtml(c.name)}</td>
+                                <td class="fw-bold text-dark text-start">${escapeHtml(c.name)}${PARTY[c.id] ? `<a class="pl-tag" href="/customers/party-statement?customer=${escapeHtml(c.id)}" title="عميل ومورد (حساب واحد): كشف الحساب الموحّد">عميل ومورد</a>` : ''}<button type="button" class="vip-btn ${c.vip ? 'on' : ''}" data-id="${escapeHtml(c.id)}" title="عميل مميز: بيظهر VIP في الفاتورة">VIP</button><button type="button" class="wag-btn ${c.waGroup >= 5 ? 'on' : ''}" data-id="${escapeHtml(c.id)}" title="رابط جروب واتساب اتبعتله كام مرة (أول 5 رسايل). اضغط لإعادة التفعيل">جروب ${c.waGroup || 0}/5</button></td>
                                 <td class="customer-management-column">${a0.zoneName ? `<span class="area-badge">${escapeHtml(a0.zoneName)}</span>` : '-'}</td>
                                 <td class="text-start">${escapeHtml(a0.fullAddress || 'بدون عنوان مسجل')}</td>
                                 <td>${extraAddressesHtml}</td>
@@ -945,9 +972,10 @@
                 $('#customers-tbody .customer-row.active-row').removeClass('active-row');
                 const row = document.querySelector(`#customers-tbody .customer-row[data-id="${CSS.escape(selectedCustomerId)}"]`);
                 if (row) { row.classList.add('active-row'); row.scrollIntoView({ block: 'nearest' }); }
-                $('#btn-edit-customer, #btn-delete-customer').prop('disabled', false);
+                $('#btn-edit-customer, #btn-delete-customer, #btn-customer-statement').prop('disabled', false);
             }
 
+            const PARTY = @json(\App\Support\PartyLink::enabled() ? DB::table('party_links')->pluck('supplier_id', 'customer_id') : (object) []); // عميل ← مورد (حساب موحّد)
             function renderCustomersTable() {
                 const q = normalize($('#customer-search').val());
                 const accFilter = $('#filter-account-type').val();
@@ -966,6 +994,7 @@
                     if (accFilter === 'debit' && !(bal > 0 && c.balanceType === 'debit')) return false;
                     if (accFilter === 'credit' && !(bal > 0 && c.balanceType === 'credit')) return false;
                     if (accFilter === 'zero' && bal !== 0) return false;
+                    if (accFilter === 'vip' && !c.vip) return false;
 
                     if (!q) return true;
                     const addrBlob = (c.addresses || []).map(a => `${a.fullAddress} ${a.zoneName} ${a.deliveryNote}`).join(' ');
@@ -995,7 +1024,7 @@
                 $('#stat-total-credit').text(activeList.filter(c => c.balanceType === 'credit').reduce((s, c) => s + (Number(c.balance) || 0), 0).toFixed(2));
 
                 const hasSel = Boolean(filtered.find(c => String(c.id) === String(selectedCustomerId)));
-                $('#btn-edit-customer, #btn-delete-customer').prop('disabled', !hasSel);
+                $('#btn-edit-customer, #btn-delete-customer, #btn-customer-statement').prop('disabled', !hasSel);
             }
 
             function getNextCode() {
@@ -1017,6 +1046,7 @@
                 $('#form-cust-phone2').val(customer ? customer.phone2 : '');
                 $('#form-cust-contact-note').val(customer ? customer.contactNote : '');
                 $('#form-cust-invoice-note').val(customer ? customer.invoiceNote : '');
+                $('#form-cust-also-supplier').prop('checked', false); $('#form-cust-also-wrap').toggle(!customer); // للعميل الجديد بس (القديم من شاشة الربط)
                 // الخانة دي رصيد أول المدة (موجب = عليه، سالب = له)، والرصيد الحالي بيتحسب من الحركات
                 const opening = customer ? Number(customer.openingBalance) || 0 : 0;
                 $('#form-cust-balance').val(Math.abs(opening));
@@ -1052,6 +1082,7 @@
                     phone2: toEnglishDigits($('#form-cust-phone2').val().trim()),
                     contactNote: $('#form-cust-contact-note').val().trim(),
                     invoiceNote: $('#form-cust-invoice-note').val().trim(),
+                    alsoSupplier: $('#form-cust-also-supplier').is(':checked'),
                     addresses: formAddressesDraft,
                     balance: Math.max(0, parseFloat(toEnglishDigits($('#form-cust-balance').val())) || 0),
                     balanceType: $('#form-cust-balance-type').val()
@@ -1095,6 +1126,60 @@
             });
 
             // حذف (Soft Delete) أو استرجاع العميل المحدد
+            $(document).on('click', '.vip-btn', async function (e) {
+                e.stopPropagation();
+                if ($('body').hasClass('pos-customer-selection-mode')) return;
+                const id = String($(this).data('id')), $b = $(this).prop('disabled', true);
+                try {
+                    const res = await fetch(`/api/customers/${encodeURIComponent(id)}/vip`, { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken } });
+                    const out = await res.json();
+                    if (!res.ok) throw new Error(out.message || 'تعذر تنفيذ العملية');
+                    customers = customers.map(c => String(c.id) === id ? { ...c, vip: out.vip } : c);
+                    syncSecondaryCacheForPOS();
+                    $b.toggleClass('on', out.vip);
+                } catch (err) { Swal.fire('خطأ', err.message, 'error'); } finally { $b.prop('disabled', false); }
+            });
+
+            // تعديل رصيد العميل يدوياً: عليه/له + المبلغ المطلوب يبقى الرصيد، بيتسجل في سجل التسويات
+            $(document).on('click', '.bal-btn', async function (e) {
+                e.stopPropagation();
+                const id = String($(this).data('id')), c = customers.find(x => String(x.id) === id);
+                if (!c) return;
+                const cur = Number(c.balance) || 0, side = c.balanceType === 'credit' ? 'credit' : 'debit';
+                const r = await Swal.fire({
+                    title: 'تعديل رصيد: ' + c.name, showCancelButton: true, confirmButtonText: 'حفظ', cancelButtonText: 'إلغاء', confirmButtonColor: '#119744', focusConfirm: false,
+                    html: `<div class="text-end small fw-bold"><div class="mb-2">الرصيد الحالي: ${cur ? (side === 'credit' ? 'له ' : 'عليه ') + cur.toFixed(2) : 'صفر'}</div>
+                        <select id="sb-side" class="form-select fw-bold mb-2"><option value="debit" ${side === 'debit' ? 'selected' : ''}>عليه (مدين)</option><option value="credit" ${side === 'credit' ? 'selected' : ''}>له (دائن)</option></select>
+                        <input id="sb-amount" class="form-control en-digit mb-2" inputmode="decimal" placeholder="المبلغ" value="${cur || ''}">
+                        <input id="sb-note" class="form-control" placeholder="ملاحظة (اختياري)"></div>`,
+                    didOpen: () => { const a = document.getElementById('sb-amount'); a.focus(); a.select(); },
+                    preConfirm: () => { const v = parseFloat(toEnglishDigits(document.getElementById('sb-amount').value)); return isNaN(v) || v < 0 ? Swal.showValidationMessage('اكتب المبلغ') : { side: document.getElementById('sb-side').value, amount: v, note: document.getElementById('sb-note').value }; }
+                });
+                if (!r.isConfirmed) return;
+                const res = await fetch(`/api/customers/${encodeURIComponent(id)}/set-balance`, { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken }, body: JSON.stringify(r.value) });
+                const out = await res.json().catch(() => ({}));
+                if (!res.ok) return Swal.fire('خطأ', out.message || 'تعذر تعديل الرصيد', 'error');
+                customers = customers.map(x => String(x.id) === id ? { ...x, balance: out.balance, balanceType: out.balanceType } : x);
+                syncSecondaryCacheForPOS();
+                renderCustomersTable();
+            });
+
+            // تصدير العملاء Excel: كل عميل بكوده وتليفوناته وعناوينه ورصيده (عليه/له)
+            $('#btn-export-customers').on('click', () => NSExcel.save('العملاء', ['الكود', 'الاسم', 'تليفون 1', 'تليفون 2', 'المنطقة', 'العنوان', 'الرصيد', 'عليه/له', 'VIP', 'ملاحظة'],
+                customers.filter(c => !c.isDeleted).map(c => { const a = (c.addresses || [])[0] || {}; const b = Number(c.balance) || 0;
+                    return [c.code, c.name, c.phone1 || '', c.phone2 || '', a.zoneName || '', a.fullAddress || '', b, b > 0 ? (c.balanceType === 'credit' ? 'له' : 'عليه') : '', c.vip ? 'VIP' : '', c.contactNote || c.invoiceNote || '']; }))
+                .catch(err => Swal.fire('خطأ', err.message, 'error')));
+
+            $(document).on('click', '.wag-btn', async function (e) {
+                e.stopPropagation();
+                const id = String($(this).data('id'));
+                if (!(await Swal.fire({ title: 'إعادة تفعيل رابط الجروب؟', text: 'الرابط هيتبعت تاني في أول 5 رسايل جاية للعميل ده.', showCancelButton: true, confirmButtonText: 'تفعيل', cancelButtonText: 'تراجع' })).isConfirmed) return;
+                const res = await fetch(`/api/customers/${encodeURIComponent(id)}/wa-group-reset`, { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken } });
+                if (!res.ok) return Swal.fire('خطأ', 'تعذر تنفيذ العملية', 'error');
+                customers = customers.map(c => String(c.id) === id ? { ...c, waGroup: 0 } : c);
+                $(this).removeClass('on').text('جروب 0/5');
+            });
+
             async function handleDeleteOrRestoreSelected() {
                 const c = customers.find(item => String(item.id) === String(selectedCustomerId));
                 if (!c) return;
@@ -1202,7 +1287,7 @@
                 selectedCustomerId = $(this).attr('data-id');
                 $('.customer-row').removeClass('active-row');
                 $(this).addClass('active-row');
-                $('#btn-edit-customer, #btn-delete-customer').prop('disabled', false);
+                $('#btn-edit-customer, #btn-delete-customer, #btn-customer-statement').prop('disabled', false);
             }).on('dblclick', '.customer-row', function() {
                 selectedCustomerId = $(this).attr('data-id');
                 if (posCustomerSelectionMode) {
@@ -1210,10 +1295,11 @@
                         return String($(this).attr('data-id')) === String(selectedCustomerId);
                     }).trigger('click');
                 } else {
-                    const c = customers.find(item => String(item.id) === String(selectedCustomerId));
-                    if (c) openCustomerModal(c);
+                    openStatement();
                 }
             });
+            const openStatement = () => { const c = customers.find(item => String(item.id) === String(selectedCustomerId)); if (c) window.location.href = `/customers/show?id=${encodeURIComponent(c.id)}`; };
+            $('#btn-customer-statement').on('click', openStatement);
 
             $('#customer-search, #filter-account-type, #filter-area, #toggle-deleted').on('input change', renderCustomersTable);
 
@@ -1254,7 +1340,7 @@
                     if (posCustomerSelectionMode && c) {
                         $('#customers-tbody .btn-select-pos-customer[data-id="' + selectedCustomerId + '"]').trigger('click');
                     } else if (c) {
-                        openCustomerModal(c);
+                        $('#btn-customer-statement').trigger('click'); // Enter = كشف الحساب، والتعديل من زرار "تعديل بيانات"
                     }
                 } else if (e.key === 'Delete' && idx >= 0 && !$(e.target).is('input')) {
                     e.preventDefault();
@@ -1266,6 +1352,7 @@
             fetchInitDataFromDB();
         });
     </script>
+    <script src="/js/nextstore-excel.js"></script>
     <script src="/js/nextstore-nav.js"></script>
     <script src="/js/nextstore-alerts.js"></script>
 </body>

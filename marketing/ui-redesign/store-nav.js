@@ -1,0 +1,30 @@
+// التنقل في المتجر من غير إعادة تحميل + الكروت الفاضية على نت بطيء: node store-nav.js
+const puppeteer = require('../../node_modules/puppeteer-core');
+const out = __dirname + '/store/', wait = ms => new Promise(r => setTimeout(r, ms));
+const BASE = 'http://taqwa.localhost:8015';
+(async () => {
+  const b = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new' });
+  const p = await b.newPage(); await p.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto(BASE + '/?preview=b9e55c70c7bf4eff1c51812c', { waitUntil: 'networkidle2' });
+  await p.evaluate(() => { localStorage.clear(); window.__mark = 1; });
+  const cdp = await p.target().createCDPSession();
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 1500, downloadThroughput: 40 * 1024, uploadThroughput: 20 * 1024 });
+  const check = async (label) => console.log(label, await p.evaluate(() => ({ url: location.pathname + location.search, noReload: window.__mark === 1, h1: (document.querySelector('main h1, main h2') || {}).textContent, cart: document.querySelector('[data-cart-count]').textContent })));
+  await p.click('.cats a.cat'); await wait(600); await p.screenshot({ path: out + 'nav-skeleton-list.png' });
+  await p.waitForFunction(() => !document.querySelector('main .sk'), { timeout: 30000 }); await check('category');
+  await wait(2500); await p.screenshot({ path: out + 'nav-list-loading-images.png' });
+  await p.click('[data-act] [data-add]'); await check('added');
+  await p.click('.pc-name'); await wait(600); await p.screenshot({ path: out + 'nav-skeleton-item.png' });
+  await p.waitForFunction(() => !document.querySelector('main .sk'), { timeout: 30000 }); await check('item');
+  await p.goBack(); await p.waitForFunction(() => location.pathname.startsWith('/c/') && document.querySelector('.page-head'), { timeout: 30000 }); await check('back');
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await p.select('select[name=sort]', 'low'); await p.waitForFunction(() => location.search.includes('sort=low'), { timeout: 10000 }); await wait(300); await check('sort');
+  await p.click('[data-toggle-search]'); await p.type('.search input', 'سكر'); await p.keyboard.press('Enter');
+  await p.waitForFunction(() => location.search.includes('q='), { timeout: 10000 }); await wait(300); await check('search');
+  await p.click('.tabbar a[href="/cart"]'); await p.waitForSelector('#cartRows .ln', { timeout: 10000 }); await check('cart');
+  await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await p.click('.tabbar a[href="/offers"]'); await wait(1500); await check('offline'); await p.screenshot({ path: out + 'nav-offline.png' });
+  console.log('errors', errs);
+  await b.close();
+})();

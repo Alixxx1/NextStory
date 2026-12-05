@@ -13,9 +13,8 @@
 
     async function askManager(actionName) {
         const r = await Swal.fire({
-            title: 'تصريح المدير مطلوب', text: actionName, input: 'password',
-            inputPlaceholder: 'كلمة مرور المدير', inputAttributes: { autocomplete: 'off' },
-            showCancelButton: true, confirmButtonText: 'تصريح', cancelButtonText: 'إلغاء', confirmButtonColor: '#119744'
+            title: 'دخّل باسورد المدير', text: actionName, input: 'password', inputAttributes: { autocomplete: 'off' },
+            showCancelButton: true, confirmButtonText: 'تأكيد', cancelButtonText: 'إلغاء', confirmButtonColor: '#119744'
         });
         return r.isConfirmed ? r.value : null;
     }
@@ -30,7 +29,7 @@
             const password = await askManager(actionName);
             if (!password) throw new Error('تم إلغاء العملية.');
             const auth = await send('/api/auth/authorize-manager', { method: 'POST', body: JSON.stringify({ password, permission: data.permission, action_name: actionName }) });
-            if (!auth.res.ok) throw new Error(auth.data.message || 'كلمة مرور المدير غير صحيحة.');
+            if (!auth.res.ok) throw new Error(auth.data.message || 'باسورد المدير غلط');
             ({ res, data } = await send(url, options));
         }
         if (!res.ok) throw new Error(data.message || 'حدث خطأ أثناء الاتصال بالخادم.');

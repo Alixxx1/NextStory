@@ -225,7 +225,7 @@
         }
 
         .btn-edit-cust-icon {
-            width: 40px;
+            padding: 0 14px; gap: 7px; font: 800 14px Cairo, sans-serif; white-space: nowrap;
             border: 1px solid #94a3b8;
             background: #f8fafc;
             color: var(--dark);
@@ -540,10 +540,34 @@
             }
             body { height: auto; overflow: visible; background: #fff; padding: 0; }
         }
+
+        /* ===== شكل جديد: بيانات نص مش خانات، رصيد واضح بالألوان، ملخص كروت، والتبويبات بتلف بدل السكرول ===== */
+        .tinted-readonly { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 2px 0 !important; font-weight: 800 !important; font-size: 15px !important; color: #17283d !important; height: auto !important; }
+        .detail-field-group label { color: #64748b; font-weight: 700; }
+        .tinted-readonly.en-digit { text-align: right !important; }
+        .customer-details-box { background: #fff; border: 1px solid #cbd5e1; }
+        .balance-display-input { font: 800 22px Arial, sans-serif !important; border: 0 !important; background: transparent !important; width: 140px !important; text-align: center; }
+        .balance-display-input.is-his { color: #0d7a36 !important; } .balance-display-input.is-mine { color: #b91c1c !important; }
+        #disp-balance-type.is-his { background: #dcfce7 !important; color: #0d7a36 !important; } #disp-balance-type.is-mine { background: #fee2e2 !important; color: #b91c1c !important; }
+        .custom-tabs { flex-wrap: wrap !important; overflow: visible !important; gap: 4px !important; }
+        .custom-tab { flex: 0 0 auto !important; }
+        .cs-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
+        .cs-k { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; display: grid; gap: 2px; }
+        .cs-k span { color: #64748b; font-weight: 700; font-size: 12.5px; }
+        .cs-k b { font: 800 20px Arial, sans-serif; color: #17283d; }
+        .cs-k small { color: #94a3b8; font-weight: 700; font-size: 11.5px; }
+        .cs-k.minus b { color: #b45309; } .cs-k.paid b { color: #1d4ed8; } .cs-k.profit b { color: #6d28d9; }
+        .cs-k.bal { border-width: 2px; } .cs-k.bal.his { border-color: #86c99f; background: #f0faf4; } .cs-k.bal.his b { color: #0d7a36; }
+        .cs-k.bal.mine { border-color: #fca5a5; background: #fef2f2; } .cs-k.bal.mine b { color: #b91c1c; }
+        .cs-eq { margin-top: 12px; background: #fff; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 8px 12px; font-weight: 700; color: #475569; font-size: 13px; }
+        .cs-eq b { font-family: Arial, sans-serif; color: #17283d; }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-statement.css?v={{ @filemtime(public_path('css/nextstore-statement.css')) }}">
+    <link href="/vendor/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
-<body class="ns-erp">
+<body class="ns-erp st-page">
 
     {{-- 1. الهيدر العلوي وشريط البحث الفوري بالكتابة (F3) --}}
     <header class="top-search-header">
@@ -567,52 +591,25 @@
         </button>
     </header>
 
-    {{-- 2. صندوق بيانات العميل المدمج + أيقونة التعديل --}}
-    <section class="customer-details-box">
-        <span class="box-section-label">بيانات العميل:</span>
-        <div class="details-rows-wrap">
-            <div class="details-fields-col">
-                <div class="detail-line">
-                    <div class="detail-field-group">
-                        <label>الاسم:</label>
-                        <input type="text" class="tinted-readonly" id="disp-cust-name" readonly placeholder="اختر عميلاً من البحث أعلاه...">
-                    </div>
-                    <div class="detail-field-group">
-                        <label>الهواتف:</label>
-                        <input type="text" class="tinted-readonly en-digit" id="disp-cust-phones" readonly placeholder="-">
-                    </div>
-                </div>
-                <div class="detail-line">
-                    <div class="detail-field-group">
-                        <label>العنوان:</label>
-                        <input type="text" class="tinted-readonly" id="disp-cust-address" readonly placeholder="-">
-                    </div>
-                </div>
+    {{-- 2. شريط العميل: البيانات ← الرصيد ← العمليات --}}
+    <section class="party-bar">
+        <div class="pb-info">
+            <input type="text" class="pb-name" id="disp-cust-name" readonly placeholder="اختر عميل من البحث">
+            <div class="pb-sub">
+                <input type="text" class="en-digit" id="disp-cust-phones" readonly placeholder="—">
+                <input type="text" id="disp-cust-address" readonly placeholder="—">
             </div>
-            <button type="button" class="btn-edit-cust-icon" id="btn-edit-customer" title="تعديل بيانات العميل (F2)" disabled>
-                <i class="fas fa-pen-to-square"></i>
-            </button>
         </div>
-    </section>
-
-    {{-- 3. شريط حساب العميل وأزرار التحصيل والرد --}}
-    <section class="account-actions-strip">
-        <div class="balance-action-group">
-            <span class="fw-bold small text-dark">قيمة الحساب:</span>
-            <span class="badge bg-secondary" id="disp-balance-type">دائن / مدين</span>
+        <div class="pb-bal">
+            <span id="disp-balance-type" class="badge">—</span>
             <input type="text" class="balance-display-input en-digit" id="disp-account-balance" value="0" readonly>
-
-            <button type="button" class="btn btn-outline-success btn-strip-action" id="btn-collect-payment" disabled>
-                <i class="fas fa-hand-holding-dollar"></i> تحصيل دفعة (F4)
-            </button>
-            <button type="button" class="btn btn-outline-danger btn-strip-action" id="btn-refund-customer" disabled>
-                <i class="fas fa-money-bill-transfer"></i> رد مبلغ للعميل
-            </button>
         </div>
-
-        <button type="button" class="btn btn-outline-secondary btn-strip-action" id="btn-archived-files" disabled>
-            <i class="fas fa-box-archive"></i> ملفات مؤرشفة
-        </button>
+        <div class="pb-acts">
+            <button type="button" class="btn-strip-action is-main" id="btn-collect-payment" disabled>تحصيل دفعة (F4)</button>
+            <button type="button" class="btn-strip-action" id="btn-refund-customer" disabled>رد مبلغ للعميل</button>
+            <button type="button" class="btn-strip-action" id="btn-edit-customer" title="تعديل بيانات العميل (F2)" disabled>تعديل البيانات</button>
+            <button type="button" class="btn-strip-action" id="btn-archived-files" disabled>ملفات مؤرشفة</button>
+        </div>
     </section>
 
     {{-- 4. شريط التاريخ + التابات الـ 9 + منطقة العرض --}}
@@ -653,6 +650,7 @@
         {{-- التبويبات الـ 9 المطابقة للصورة --}}
         <div class="custom-tabs" role="tablist">
             <button type="button" class="custom-tab active" data-tab="summary"><i class="fas fa-chart-pie me-1"></i> ملخص</button>
+            <button type="button" class="custom-tab" data-tab="statement"><i class="fas fa-file-invoice-dollar me-1"></i> كشف الحساب</button>
             <button type="button" class="custom-tab" data-tab="orders">سجل الطلبات</button>
             <button type="button" class="custom-tab" data-tab="reservations">الحجوزات</button>
             <button type="button" class="custom-tab" data-tab="items">سجل الأصناف</button>
@@ -660,7 +658,6 @@
             <button type="button" class="custom-tab" data-tab="payments">سجل الدفعات</button>
             <button type="button" class="custom-tab" data-tab="settlements">سجل التسويات</button>
             <button type="button" class="custom-tab" data-tab="notes">سجل الملحوظات</button>
-            <button type="button" class="custom-tab" data-tab="statement">كشف الحساب</button>
         </div>
 
         {{-- محتوى التاب النشط --}}
@@ -727,6 +724,7 @@
                 </div>
                 <div class="modal-footer justify-content-between bg-light">
                     <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">إلغاء</button>
+                    <a class="btn btn-outline-secondary fw-bold ms-auto me-2" id="edit-all" title="كل العناوين والمنطقة ورصيد أول المدة">كل البيانات</a>
                     <button type="submit" class="btn btn-success fw-bold px-4" id="btn-save-edit-cust">
                         <i class="fas fa-save me-1"></i> حفظ التعديلات
                     </button>
@@ -884,7 +882,9 @@
                         payments: Array.isArray(data.payments) ? data.payments : [],
                         refunds: Array.isArray(data.refunds) ? data.refunds : [],
                         settlements: Array.isArray(data.settlements) ? data.settlements : [],
-                        notes: Array.isArray(data.notes) ? data.notes : []
+                        notes: Array.isArray(data.notes) ? data.notes : [],
+                        ledger: data.ledger || { opening: 0, rows: [], balance: 0 },
+                        partyLink: !!data.partyLink
                     };
 
                     refreshAccountHeaderAndTab();
@@ -975,7 +975,7 @@
             // اختيار العميل وتحديث الشاشة بالكامل من قاعدة البيانات
             function selectCustomer(customer) {
                 activeCustomer = customer;
-                $('#customer-live-search').val(`${customer.name} (${customer.code || ''})`);
+                $('#customer-live-search').val(''); // الاسم ظاهر تحت، وخانة البحث الفاضية تخلي Esc يخرج من أول مرة
                 $('#customer-search-dropdown').hide();
 
                 updateCustomerInfoFields(customer);
@@ -992,14 +992,17 @@
                 const sum = accountData.summary;
                 const bal = Number(sum.balance) || 0;
 
+                // من ناحية التاجر: عليه = أخضر (فلوس ليك عنده)، له = أحمر (فلوس عليك له)
+                $('#disp-balance-type').removeClass('bg-secondary bg-success bg-danger is-his is-mine');
+                $('#disp-account-balance').removeClass('is-his is-mine');
                 if (bal > 0) {
-                    $('#disp-balance-type').text('مدين (عليه)').removeClass('bg-secondary bg-success').addClass('bg-danger');
-                    $('#disp-account-balance').val(formatMoney(bal));
+                    $('#disp-balance-type').text('عليه (لك عنده)').addClass('is-his');
+                    $('#disp-account-balance').val(formatMoney(bal)).addClass('is-his');
                 } else if (bal < 0) {
-                    $('#disp-balance-type').text('دائن (له)').removeClass('bg-secondary bg-danger').addClass('bg-success');
-                    $('#disp-account-balance').val(formatMoney(Math.abs(bal)));
+                    $('#disp-balance-type').text('له (عليك له)').addClass('is-mine');
+                    $('#disp-account-balance').val(formatMoney(Math.abs(bal))).addClass('is-mine');
                 } else {
-                    $('#disp-balance-type').text('حساب خالص').removeClass('bg-danger bg-success').addClass('bg-secondary');
+                    $('#disp-balance-type').text('حساب خالص').addClass('bg-secondary');
                     $('#disp-account-balance').val('0');
                 }
 
@@ -1015,41 +1018,20 @@
                 const $container = $('#tab-body-content');
 
                 if (currentTab === 'summary') {
+                    // كروت: كل رقم في كارت، والرصيد كبير بلونه (أخضر = لك عنده، أحمر = عليك له)، وتحت المعادلة اللي طلّعته
+                    const b = Number(sum.balance) || 0, n = (Array.isArray(accountData.orders) ? accountData.orders.length : 0);
+                    const k = (cls, label, val, sub = '') => `<div class="cs-k ${cls}"><span>${label}</span><b class="en-digit">${formatMoney(val)}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
                     $container.html(`
-                        <div class="summary-tab-layout">
-                            <div class="summary-right-stack">
-                                <div class="sum-field-row">
-                                    <label>رصيد أول المدة:</label>
-                                    <div class="sum-field-box en-digit">${formatMoney(sum.opening)}</div>
-                                </div>
-                                <div class="sum-field-row">
-                                    <label>قيمة المبيعات الكلية:</label>
-                                    <div class="sum-field-box en-digit">${formatMoney(sum.totalSales)}</div>
-                                </div>
-                                <div class="sum-field-row">
-                                    <label>مرتجعات:</label>
-                                    <div class="sum-field-box en-digit text-danger">${formatMoney(sum.returns)}</div>
-                                </div>
-                                <div class="sum-field-row">
-                                    <label>صافي مبيعات:</label>
-                                    <div class="sum-field-box en-digit text-primary">${formatMoney(sum.netSales)}</div>
-                                </div>
-                                <div class="sum-field-row">
-                                    <label>نقدي ودفعات:</label>
-                                    <div class="sum-field-box en-digit text-success">${formatMoney(sum.payments)}</div>
-                                </div>
-                                <div class="sum-divider"></div>
-                                <div class="sum-field-row">
-                                    <label>رصيد:</label>
-                                    <div class="sum-field-box en-digit ${sum.balance > 0 ? 'text-danger' : 'text-success'}">${formatMoney(sum.balance)}</div>
-                                </div>
-                            </div>
-
-                            <div class="profit-left-box ${showProfits ? '' : 'd-none'}" id="customer-profit-card">
-                                <label>صافي أرباح من العميل:</label>
-                                <div class="profit-val-box en-digit">${formatMoney(sum.netProfit)}</div>
-                            </div>
+                        <div class="cs-kpis">
+                            ${k('', 'رصيد أول المدة', sum.opening, Number(sum.opening) > 0 ? 'كان عليه' : Number(sum.opening) < 0 ? 'كان له' : '')}
+                            ${k('', 'المبيعات', sum.totalSales, n ? `${n} فاتورة` : '')}
+                            ${k('minus', 'المرتجعات', sum.returns)}
+                            ${k('', 'صافي المبيعات', sum.netSales)}
+                            ${k('paid', 'اللي دفعه (نقدي ودفعات)', sum.payments)}
+                            <div class="cs-k bal ${b > 0 ? 'his' : b < 0 ? 'mine' : ''}"><span>الرصيد الحالي</span><b class="en-digit">${formatMoney(Math.abs(b))}</b><small>${b > 0 ? 'عليه (لك عنده)' : b < 0 ? 'له (عليك له)' : 'خالص'}</small></div>
+                            ${showProfits ? k('profit', 'صافي الربح من العميل', sum.netProfit) : ''}
                         </div>
+                        <div class="cs-eq">الرصيد = أول المدة <b>${formatMoney(sum.opening)}</b> + صافي المبيعات <b>${formatMoney(sum.netSales)}</b> − اللي دفعه <b>${formatMoney(sum.payments)}</b> = <b>${formatMoney(b)}</b></div>
                     `);
                     return;
                 }
@@ -1235,17 +1217,28 @@
                 }
 
                 if (currentTab === 'statement') {
+                    // كشف حقيقي: كل فاتورة/مرتجع/دفعة/تسوية بتاريخها والرصيد بعدها؛ "فترة محددة" = رصيد سابق + حركات الفترة
+                    const L = accountData.ledger || { opening: 0, rows: [] };
+                    const range = $('#date-filter-mode').val() === 'range', from = range ? toISODate(fromDateObj) : '', to = range ? toISODate(toDateObj) : '';
+                    let prev = Number(L.opening) || 0;
+                    const rows = (L.rows || []).filter(r => { if (range && r.date < from) { prev = r.balance; return false; } return !range || r.date <= to; });
+                    const bal = v => { const n = Number(v) || 0; return `<span class="${n > 0 ? 'text-success' : n < 0 ? 'text-danger' : 'text-muted'}">${formatMoney(Math.abs(n))}${n ? `<small style="display:inline-block;margin:0 5px;font-family:Cairo,sans-serif">${n > 0 ? 'عليه' : 'له'}</small>` : ''}</span>`; };
+                    const tr = rows.map(r => `<tr class="${r.note ? 'text-muted' : ''}"><td class="en-digit">${escapeHtml(r.date.replace(/-/g, '/'))}</td><td class="text-start">${escapeHtml(r.text)}</td><td class="en-digit">${escapeHtml(r.ref || '')}</td>
+                        <td class="en-digit">${r.debit ? formatMoney(r.debit) : ''}</td><td class="en-digit">${r.credit ? formatMoney(r.credit) : ''}</td><td class="en-digit fw-bold">${bal(r.balance)}</td></tr>`).join('');
+                    const sumD = rows.reduce((s, r) => s + (Number(r.debit) || 0), 0), sumC = rows.reduce((s, r) => s + (Number(r.credit) || 0), 0), last = rows.length ? rows[rows.length - 1].balance : prev;
                     $container.html(`
+                        ${accountData.partyLink ? `<div class="alert alert-info py-2 fw-bold mb-2"><i class="fas fa-link me-1"></i> العميل ده مورد كمان (حساب واحد): <a href="/customers/party-statement?customer=${encodeURIComponent(activeCustomer.id)}">الكشف الموحّد بالمشتريات</a></div>` : ''}
                         <div class="records-table-wrap">
                             <table class="records-table">
-                                <thead><tr><th>البيان</th><th>مدين (عليه)</th><th>دائن (سداد/مرتجع)</th><th>الرصيد</th></tr></thead>
+                                <thead><tr><th style="width:110px">التاريخ</th><th>البيان</th><th style="width:110px">المرجع</th><th style="width:120px">عليه (مدين)</th><th style="width:120px">له (دائن)</th><th style="width:150px">الرصيد</th></tr></thead>
                                 <tbody>
-                                    <tr><td>رصيد أول المدة</td><td class="en-digit">${formatMoney(sum.opening)}</td><td>-</td><td class="en-digit">${formatMoney(sum.opening)}</td></tr>
-                                    <tr><td>إجمالي فواتير المبيعات (صافي)</td><td class="en-digit text-danger">${formatMoney(sum.netSales)}</td><td>-</td><td class="en-digit">${formatMoney(sum.opening + sum.netSales)}</td></tr>
-                                    <tr><td>إجمالي المسدد والدفعات</td><td>-</td><td class="en-digit text-success">${formatMoney(sum.payments)}</td><td class="en-digit fw-bold">${formatMoney(sum.balance)} ج.م</td></tr>
+                                    <tr class="table-light"><td>—</td><td class="text-start fw-bold">${range ? 'رصيد سابق (قبل الفترة)' : 'رصيد أول المدة'}</td><td></td><td></td><td></td><td class="en-digit fw-bold">${bal(prev)}</td></tr>
+                                    ${tr || '<tr><td colspan="6" class="py-4 text-muted">مفيش حركات في الفترة دي</td></tr>'}
                                 </tbody>
+                                <tfoot><tr class="fw-bold"><td colspan="3" class="text-start">الإجمالي</td><td class="en-digit">${formatMoney(sumD)}</td><td class="en-digit">${formatMoney(sumC)}</td><td class="en-digit">${bal(last)}</td></tr></tfoot>
                             </table>
                         </div>
+                        <small class="text-muted fw-bold d-block mt-1">الرصيد بالأخضر = عليه (لك عنده)، وبالأحمر = له (عليك له).</small>
                     `);
                     return;
                 }
@@ -1295,6 +1288,7 @@
                 $('#edit-addr1').val(activeCustomer.addr1 || '');
                 $('#edit-addr2').val(activeCustomer.addr2 || '');
                 $('#edit-note').val(activeCustomer.note || '');
+                $('#edit-all').attr('href', `/customers?edit=${encodeURIComponent(activeCustomer.id)}`);
                 editModal.show();
             });
 
@@ -1442,13 +1436,7 @@
             });
 
             // دالة الخروج للصفحة السابقة (Esc)
-            function exitPage() {
-                if (window.history.length > 1 && document.referrer) {
-                    window.history.back();
-                } else {
-                    window.location.href = '/customers';
-                }
-            }
+            const exitPage = () => window.NextStoreNav ? NextStoreNav.requestClose() : (window.location.href = '/customers'); // نفس سلسلة الصفحات
             $('#btn-top-exit, #btn-bottom-close').on('click', exitPage);
 
             // اختصارات الكيبورد (Esc, F2, F3, F4)

@@ -43,8 +43,10 @@ class Handler extends ExceptionHandler
      */
     public function register()
     {
+        // أخطاء السيرفر الحقيقية بس (مش التحقق/صلاحيات/404) ← أخطاء الفروع في لوحة المالك
         $this->reportable(function (Throwable $e) {
-            //
+            if ($this->shouldntReport($e) || $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) return;
+            \App\Support\ErrorReport::record('server', class_basename($e) . ': ' . $e->getMessage(), str_replace(base_path(), '', $e->getFile()) . ':' . $e->getLine());
         });
     }
 }

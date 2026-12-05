@@ -27,6 +27,7 @@
         .win-footer { padding: 10px 16px; background: #e9eef3; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; align-items: center; }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
 

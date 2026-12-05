@@ -69,7 +69,7 @@
     <main class="login-card">
         <aside class="brand">
             <div class="brand-logo">
-                @if ($shopLogo)<img src="{{ $shopLogo }}" alt="">@else<i class="fa-solid fa-store"></i>@endif
+                <img src="{{ $shopLogo ?: '/brand/logo-192.png' }}" alt="">
             </div>
             <div>
                 <h1>{{ $shopName }}</h1>
@@ -79,7 +79,7 @@
                 <b class="num" id="clock-time">--:--</b>
                 <span id="clock-date"></span>
             </div>
-            <div class="brand-foot"><span>NextStore POS</span><span class="tag num">v{{ $version }}</span></div>
+            <div class="brand-foot"><span style="display:inline-flex;align-items:center;gap:6px"><img src="/brand/logo-32.png" alt="" style="width:18px;height:18px;border-radius:4px">NextStore POS</span><span class="tag num">v{{ $version }}</span></div>
         </aside>
 
         <form class="form" id="pos-login-form" autocomplete="off">
@@ -125,7 +125,7 @@
     <script>
         (() => {
             const $ = id => document.getElementById(id);
-            const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+            let csrfToken = document.querySelector('meta[name="csrf-token"]').content;
             const passInput = $('login-password'), errBox = $('login-error-box'), select = $('login-username');
             const tiles = [...document.querySelectorAll('.user')];
             const toEnglishDigits = s => String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
@@ -164,11 +164,16 @@
                 const btn = $('btn-submit-login');
                 btn.disabled = true;
                 try {
-                    const res = await fetch('/api/auth/login', {
+                    const send = () => fetch('/api/auth/login', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
                         body: JSON.stringify({ username: select.value, password: toEnglishDigits(passInput.value).trim() })
                     });
+                    let res = await send();
+                    if (res.status === 419) { // الصفحة فاتحة من بدري والجلسة اتجددت: توكن جديد وإعادة مرة واحدة
+                        csrfToken = (await (await fetch('/login', { cache: 'no-store' })).text()).match(/name="csrf-token" content="([^"]+)"/)?.[1] || csrfToken;
+                        res = await send();
+                    }
                     const data = await res.json();
                     if (!res.ok || !data.ok) throw new Error(data.message || 'بيانات الدخول غير صحيحة');
                     try { localStorage.setItem('ns.lastUser', select.value); } catch (e) {}

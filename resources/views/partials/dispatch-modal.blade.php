@@ -82,11 +82,13 @@ window.NextStoreDispatch = (() => {
 
     // كشف الطيار المطبوع (بمقاس ورق فاتورة المبيعات): بيحمّل مكتبة الطباعة لو الصفحة مش محمّلاها
     const loadJs = src => new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = no; document.head.appendChild(el); });
-    async function printRun(run) {
+    const printRun = run => printWith('printRiderSlip', run);
+    const printReport = rep => printWith('printRiderReport', rep);
+    async function printWith(fn, data) {
         try {
             if (!window.NextStorePrinter) await loadJs('/js/nextstore-printer.js');
-            if (!window.NextStoreReceipt || !NextStoreReceipt.printRiderSlip) await loadJs('/js/nextstore-receipt.js');
-            await NextStoreReceipt.printRiderSlip(run);
+            if (!window.NextStoreReceipt || !NextStoreReceipt[fn]) await loadJs('/js/nextstore-receipt.js');
+            await NextStoreReceipt[fn](data);
         } catch (e) { toast('error', 'تعذرت طباعة كشف الطيار'); }
     }
 
@@ -158,6 +160,7 @@ window.NextStoreDispatch = (() => {
             if (!res.ok) throw new Error(d.message || 'تعذر الحفظ');
             orders = []; $('dsNotes').value = ''; render(); modal.hide();
             document.dispatchEvent(new CustomEvent('ns:dispatched'));
+            window.NSWaApp && NSWaApp.refresh();
             const done = await Swal.fire({ icon: 'success', title: `تم التسليم رقم ${d.runNo}`, html: `الصافي المطلوب من الطيار <b class="num">${money(d.net)}</b> ج.م${d.commission ? `<br>العمولة <b class="num">${money(d.commission)}</b> ج.م اتسجلت مصروف من الدرج` : ''}`,
                 showCancelButton: true, confirmButtonText: '<i class="fas fa-print"></i> طباعة كشف الطيار', cancelButtonText: 'تم', confirmButtonColor: '#119744' });
             if (done.isConfirmed && d.run) printRun(d.run);
@@ -185,8 +188,16 @@ window.NextStoreDispatch = (() => {
         render();
     });
 
-    // كود الطيار في الرسيت: d + رقم الطلب (ولو الكيبورد عربي بيوصل ي + الرقم)
-    const match = code => (digits(code).match(/^[dDي\]][-\s]?(\d{1,12})$/) || [])[1];
-    return { open, add, match, printRun };
+    // كود الطيار في الرسيت: 99 + رقم الطلب 8 خانات (أرقام بس). القديم: d + الرقم (ولو الكيبورد عربي ي/] أو [)
+    const code = no => '99' + String(no).padStart(8, '0');
+    const match = c => { c = digits(c); const m = c.match(/^99(\d{8})$/) || c.match(/^[dDي\]\[][-\s]?(\d{1,12})$/); return m ? String(Number(m[1])) : undefined; };
+    // رقم طلب توصيل لسه ما اتسلمش (لو حرف d اتشال من الفواتير القديمة) ← يضيفه للتسليم، وإلا false
+    async function tryOrder(no) {
+        const r = await fetch('/api/pos/dispatch/order?code=' + encodeURIComponent(no), { headers: { Accept: 'application/json' } }).catch(() => null);
+        if (!r || !r.ok) return false;
+        await add(no);
+        return true;
+    }
+    return { open, add, match, code, tryOrder, printRun, printReport };
 })();
 </script>

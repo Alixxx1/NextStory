@@ -95,3 +95,67 @@ body.rp-page span.en-digit, body.rp-page b.en-digit { display: inline-block; }
 @media (max-width: 1100px) { body.rp-page { height: auto; overflow: auto; } .rp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } .rp-grid { grid-template-columns: 1fr; } .rp-grid .rp-card, .rp-card { flex: none; min-height: 0; } .rp-body { overflow: visible; } }
 @media print { .ns-header, .rp-filters, .rp-foot, .rp-tabs { display: none !important; } body.rp-page { height: auto; overflow: visible; } }
 .rp-sec .metric-row { padding: 7px 16px; }
+.rp-green { color: #119744; }
+.rp-mini { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 5px; font: 700 11.5px 'Cairo', sans-serif; padding: 0 7px; line-height: 20px; cursor: pointer; margin-inline-start: 2px; }
+.rp-mini:hover { border-color: #119744; color: #119744; }
+.rp-sub { font-size: 14px; font-weight: 800; color: #17283d; margin: 14px 0 6px; }
+
+/* تقرير الفترة (reports/period): سطور بتتفتح لتفاصيلها + رسمين */
+.pr-q { color: #64748b; font-size: 14px; font-weight: 700; margin-inline-start: 6px; }
+.pr-page .rp-kpis.pr-kpis { grid-template-columns: repeat(6, 1fr); }
+.rp-sec h3 small { color: #94a3b8; font-weight: 700; font-size: 11.5px; }
+.rp-dd { cursor: pointer; }
+.rp-dd:hover, .rp-dd.open { background: #f0faf4; }
+.rp-dd:focus-visible { outline: 2px solid #119744; outline-offset: -2px; }
+.pr-i { font-size: 10px; color: #94a3b8; margin-inline-end: 7px; transition: transform .15s; }
+.rp-dd.open .pr-i { transform: rotate(-90deg); color: #119744; }
+.pr-detail { max-height: 320px; overflow: auto; border-bottom: 1px solid #cbd5e1; background: #fafbfc; }
+.pr-detail .rp-table th, .pr-detail .rp-table td, #capTable th, #capTable td { padding: 5px 8px; font-size: 12.5px; }
+#capTable td.en-digit, .pr-detail td.en-digit { font-family: Arial, sans-serif; direction: ltr; }
+.pr-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 12px 12px; }
+.pr-chart { position: relative; padding: 8px; }
+.pr-chart .ch-tip { position: absolute; top: 4px; background: #17283d; color: #fff; border-radius: 6px; padding: 5px 9px; font-size: 12px; pointer-events: none; white-space: nowrap; display: grid; z-index: 2; }
+.pr-chart .ch-tip[hidden] { display: none; }
+.pr-chart .ch-tip b { font-family: Arial, sans-serif; font-size: 14px; }
+.pr-chart .ch-tip small { opacity: .85; }
+@media (max-width: 1100px) { .pr-charts { grid-template-columns: 1fr; } }
+
+/* ===== الهوية الجديدة (2026-12): Plex بأرقامه، أوزان 400–600، زوايا 4/6 + حركة خفيفة (opacity/transform بس، 200–450ms) ===== */
+body.rp-page, body.rp-page :is(input, select, button, td, th, .metric-value-box, .rp-mini, .en-digit, #capTable td.en-digit, .pr-detail td.en-digit, .pr-chart .ch-tip b) { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif !important; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+body.rp-page :is(.rp-filters label, .rp-tabs button, .rp-kpi span, .rp-mini, .rp-scope) { font-weight: 500; }
+body.rp-page :is(.rp-filters select, .rp-filters input, .rp-input, .rp-table td, .rp-kpi small, .metric-label, .metric-label small, .rp-note, .rp-dist-legend, .pr-q) { font-weight: 400; }
+body.rp-page :is(.rp-kpi b, .rp-title, .rp-sec h3, .rp-table tfoot td, .metric-value-box, .metric-row.total .metric-label, .metric-row.final .metric-label, .rp-dist-title, .rp-sub) { font-weight: 600; }
+body.rp-page :is(.rp-filters, .rp-kpi, .rp-card, .rp-sec) { border-radius: 6px; border-color: #cbd5e1; }
+body.rp-page :is(.rp-filters select, .rp-filters input, .rp-input, .rp-date, .rp-mini) { border-radius: 4px; }
+body.rp-page .rp-table th { background: #f3f5f8; color: #4a5868; font-weight: 600; }
+body.rp-page .rp-tabs small { background: none; padding: 0; color: #64748b; }
+body.rp-page .rp-kpi.due { background: #fff; border-color: #119744; }
+
+@keyframes nsRise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes nsFade { from { opacity: 0; } }
+@keyframes nsGrow { from { transform: scaleY(0); } }
+@keyframes nsDraw { from { stroke-dashoffset: var(--len, 2000); } }
+@keyframes nsFill { from { transform: scaleX(0); } }
+body.rp-page :is(.rp-kpi, .rp-sec, .rp-chart) { animation: nsRise .35s cubic-bezier(.2, .7, .2, 1) both; }
+body.rp-page :is(.rp-kpi, .rp-sec, .rp-chart):nth-child(2) { animation-delay: 30ms; }
+body.rp-page :is(.rp-kpi, .rp-sec, .rp-chart):nth-child(3) { animation-delay: 60ms; }
+body.rp-page :is(.rp-kpi, .rp-sec, .rp-chart):nth-child(4) { animation-delay: 90ms; }
+body.rp-page :is(.rp-kpi, .rp-sec, .rp-chart):nth-child(5) { animation-delay: 120ms; }
+body.rp-page :is(.rp-kpi, .rp-sec, .rp-chart):nth-child(n+6) { animation-delay: 150ms; }
+body.rp-page .rp-body > * { animation: nsFade .2s ease-out both; }
+body.rp-page :is(.rp-table tr, .metric-row, .rp-tabs button) { transition: background-color .12s; }
+body.rp-page .rp-dist-bar { transform-origin: right; animation: nsFill .5s cubic-bezier(.2, .7, .2, 1) both; }
+body.rp-page :is(.rp-chart, .pr-chart) svg rect:not([fill=transparent]):not([fill=none]) { transform-box: fill-box; transform-origin: bottom; animation: nsGrow .45s cubic-bezier(.2, .7, .2, 1) both; }
+body.rp-page :is(.rp-chart, .pr-chart) svg path[fill=none] { stroke-dasharray: var(--len, 2000); animation: nsDraw .6s ease-out both; }
+@media (prefers-reduced-motion: reduce) { body.rp-page *, body.rp-page *::before { animation: none !important; transition: none !important; } }
+
+/* رسوم ملخص الوردية */
+.rp-charts { display: grid; grid-template-columns: 1.6fr 1fr; gap: 8px; margin: 0 12px 8px; flex-shrink: 0; }
+.rp-chart { position: relative; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 12px 4px; min-width: 0; }
+.rp-chart h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: #17283d; display: flex; justify-content: space-between; }
+.rp-chart h4 small { color: #64748b; font-weight: 400; font-size: 12px; }
+.rp-chart .ch-tip { position: absolute; top: 4px; background: #17283d; color: #fff; border-radius: 4px; padding: 5px 9px; font-size: 12px; pointer-events: none; white-space: nowrap; display: grid; z-index: 2; }
+.rp-chart .ch-tip[hidden] { display: none; }
+.rp-chart .rp-dist { padding: 6px 0 0; }
+.rp-chart .rp-dist-bar { height: 22px; }
+@media (max-width: 1100px) { .rp-charts { grid-template-columns: 1fr; } }

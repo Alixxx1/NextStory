@@ -12,6 +12,12 @@ class HqOnly
     {
         abort_unless(config('license.hq_enabled'), 404);
         Hq::seed();
+        if ($auth && session('hq_admin')) {
+            $pw = \Illuminate\Support\Facades\DB::table('hq_admins')->where('id', session('hq_admin'))->value('password');
+            if (!$pw || substr(sha1($pw), 0, 16) !== session('hq_pw')) {
+                session()->forget(['hq_admin', 'hq_pw']);
+            }
+        }
         return $auth && !session('hq_admin') ? redirect('/' . config('license.portal')) : $next($request);
     }
 }

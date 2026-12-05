@@ -1,0 +1,79 @@
+/* NextStore - الهوية الجديدة لكل صفحات body.ns-erp (بيتحمّل آخر حاجة قبل </head> عشان يغلب ستايل الصفحة وnextstore-erp/inventory).
+   المرجع: CLAUDE.md قسم 3 (Plex بأرقامه، 400/500/600، زوايا 4/6، من غير ظلال ولا باستيل، أيقونات الزراير اللي فيها كلام بتتشال) */
+/* ===== الهوية الجديدة (2026-12): خط واحد IBM Plex Sans Arabic بأرقامه، أوزان 400–600، من غير ظلال ولا ألوان باستيل، زوايا 4–6، أيقونات في المنيو بس — لكل صفحات ns-erp (كانت للمخزن بس) ===== */
+body.ns-erp { --ns-bg: #eef1f4; --ns-ink: #16202c; --ns-ink2: #4a5868; background: var(--ns-bg) !important; color: var(--ns-ink); font-size: 14px; }
+body.ns-erp, body.ns-erp :is(input, select, textarea, button, table, .btn, .ns-control, .form-control, .form-select, kbd, .kbd, h1, h2, h3, h4, h5, h6),
+body.ns-erp :is(input[type=number], .en-digit, td.num, .itm-num, .itm-barcode, .readonly-qty-box, .date-stepper-text, .summary-value, .stat-value-box, .pill-val, .itm-badge) {
+    font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif !important; letter-spacing: 0 !important;
+}
+body.ns-erp :is(td, input, .summary-value, .stat-value-box, .pill-val, .qty-badge, .en-digit, .itm-num) { font-variant-numeric: tabular-nums lining-nums; }
+body.ns-erp :is(td, input, select, .ns-control, .filter-select, .search-center-input) { font-weight: 400 !important; }
+body.ns-erp :is(button, .btn, .ns-action-btn, .btn-bottom-action, .btn-action-top, .btn-filter-menu, .exit-btn, .btn-exit, .btn-top-link, label, .ns-tab-btn, .itm-f > label, .itm-chk, .itm-seg span, .meta-label) { font-weight: 500 !important; }
+body.ns-erp :is(h1, h2, h3, h4, h5, th, b, strong, .itm-h, .ns-modal-header, .customers-title, .page-title, .summary-value, .stat-value-box, .pill-val, .qty-badge, .price-retail-cell, .itm-f.main .ns-control) { font-weight: 600 !important; }
+body.ns-erp .ns-header h1, body.ns-erp .ns-header h2, body.ns-erp .page-title { font-size: 17px !important; }
+body.ns-erp :is(*, *::before, *::after) { text-shadow: none !important; }
+body.ns-erp :is(.ns-header, .top-filters-panel, .top-filters-bar, .top-actions-bar, .table-container, .main-table-wrapper, .bottom-dock, .bottom-master-bar, .bottom-summary-bar, .card, .panel, .ns-panel, .page-header, .top-bar, .date-control-bar, .fieldset-box, .itm-card, .header-meta-ribbon) {
+    border-radius: 6px !important; box-shadow: none !important; border-color: #d5dbe3 !important;
+}
+body.ns-erp :is(.btn, button, .ns-control, .filter-select, .form-control, .form-select, .search-group, .btn-filter-menu, .ns-action-btn, .btn-bottom-action, .btn-action-top, .exit-btn, .btn-exit, .btn-top-link, .summary-value, .stat-value-box, .pill-val, .qty-badge, .itm-seg, .mode-switcher-pills, .yellow-search-input, .in-table-search-input) { border-radius: 4px !important; }
+body.ns-erp :is(.ns-modal-window, .custom-modal, .ns-modal, .modal-content) { border-radius: 6px !important; box-shadow: 0 10px 30px rgba(15, 23, 42, .18) !important; }
+body.ns-erp :is(.search-group:focus-within, .filter-select:focus, .ns-control:focus, .form-control:focus, .yellow-search-input:focus, .in-table-search-input:focus) { box-shadow: 0 0 0 2px rgba(17, 151, 68, .25) !important; }
+/* أيقونات الزراير اللي فيها كلام بتتشال (السهم في القوايم بيفضل)، وأيقونة العنوان وشارة القسم كمان */
+body.ns-erp :is(.ns-action-btn, .btn-bottom-action, .btn-action-top, .btn-filter-menu, .exit-btn, .btn-exit, .btn-top-link, .btn-ns-primary, .btn-ns-navy, .btn-recalc) i:not([class*=caret]):not([class*=chevron]),
+body.ns-erp .ns-header :is(.ns-logo-icon, .module-pill) { display: none !important; }
+/* الاختصارات: نص صغير هادي بدل المربعات */
+body.ns-erp .ns-header-shortcuts { background: none !important; border: 0 !important; font-size: 12px !important; }
+body.ns-erp :is(.ns-header .kbd, kbd, .kbd, .search-shortcut) { background: none !important; border: 1px solid #d5dbe3 !important; color: var(--ns-ink2) !important; font-size: 11px !important; font-weight: 500 !important; padding: 0 4px !important; border-radius: 3px !important; }
+/* الجدول: هيدر فاتح، أرقام عادية من غير مربعات ملونة، المثبت علامة هادية */
+body.ns-erp table thead th { background: #f3f5f8 !important; color: var(--ns-ink2) !important; font-size: 12.5px !important; border-bottom: 1px solid #d5dbe3 !important; }
+body.ns-erp .ns-items-table tbody td { font-size: 13.5px !important; color: var(--ns-ink); }
+body.ns-erp .ns-items-table tbody tr:nth-child(even) > td { background: #fafbfc !important; }
+body.ns-erp .ns-items-table tbody tr:hover > td { background: #f3f7f5 !important; }
+body.ns-erp .ns-items-table tbody tr.active-row > td { background: #e3f3e9 !important; box-shadow: inset 0 1px 0 #9fd4b3, inset 0 -1px 0 #9fd4b3 !important; }
+body.ns-erp .ns-items-table tbody tr.active-row > td:first-child { box-shadow: inset 0 1px 0 #9fd4b3, inset 0 -1px 0 #9fd4b3 !important; }
+body.ns-erp .qty-badge { background: none !important; padding: 0 !important; min-width: 0 !important; }
+body.ns-erp .qty-positive { color: var(--ns-ink) !important; }
+body.ns-erp .qty-zero { color: #8a96a3 !important; }
+body.ns-erp .qty-negative { color: #b42318 !important; }
+body.ns-erp .price-retail-cell { background: none !important; color: var(--ns-ink) !important; }
+body.ns-erp .pin-icon { color: #8a96a3 !important; transform: none !important; font-size: 10px !important; }
+/* الإجماليات: أرقام من غير مربعات تقيلة، والعدد مش كحلي */
+body.ns-erp :is(.summary-value, .stat-value-box, .pill-val) { border-color: #d5dbe3 !important; }
+body.ns-erp #statItemsCount { background: #fff !important; color: var(--ns-ink) !important; border-color: #d5dbe3 !important; }
+/* الأزرار: الأساسي أخضر، الحذف بخط أحمر بس، الباقي أبيض */
+body.ns-erp :is(.ns-action-btn, .btn-bottom-action, .btn-action-top) { height: 36px !important; font-size: 13.5px !important; }
+body.ns-erp :is(.btn-danger.btn-bottom-action, .btn-danger.btn-action-top, .ns-action-btn.danger-btn, .btn-danger) { color: #b42318 !important; border-color: #d5dbe3 !important; }
+body.ns-erp :is(.exit-btn, .btn-exit) { color: var(--ns-ink2) !important; }
+body.ns-erp ::selection { background: #cfe9d9; color: var(--ns-ink); }
+body.ns-erp { caret-color: #119744; accent-color: #119744; scrollbar-color: #b8c1cc transparent; }
+body.ns-erp :is(.ns-btn, .ns-bottom-btn, .win-action-btn, .side-btn, .imp-btn, .ca-btn:not(#caNewCat)) i,
+body.ns-erp :is(.ns-bottom-btn, .win-action-btn, .ns-btn, .btn-green) { box-shadow: none !important; }
+body.ns-erp :is(.ns-btn, .ns-bottom-btn, .win-action-btn, .side-btn, .imp-btn, .ca-btn:not(#caNewCat)) i { display: none !important; }
+body.ns-erp :is(.ns-btn, .ns-bottom-btn, .win-action-btn, .side-btn, .imp-btn, .ca-btn) { border-width: 1px !important; border-color: #d5dbe3 !important; border-radius: 4px !important; font-weight: 500 !important; transform: none !important; }
+body.ns-erp .total-balance-badge { background: #fff !important; color: var(--ns-ink) !important; border: 1px solid #d5dbe3 !important; border-radius: 4px !important; font-weight: 600 !important; }
+/* أيقونة جوه زرار فيه كلام (بيعلّمها nextstore-nav.js) */
+body.ns-erp i.ns-ico-x { display: none !important; }
+/* أيقونات القوايم الجانبية والتبويبات رمادي هادي بدل الألوان */
+body.ns-erp :is(.settings-nav, .nav-pills, .list-group, .side-menu, .settings-sidebar) i { color: #64748b !important; }
+body.ns-erp :is(.settings-nav, .nav-pills, .list-group, .side-menu, .settings-sidebar) :is(.active, [aria-selected=true]) i { color: #119744 !important; }
+/* كروت الأرقام: الرقم بلون النص، والرصيد بس بلونه (عليه/له) */
+body.ns-erp .cs-k:not(.bal) b { color: #16202c !important; font-weight: 600 !important; }
+body.ns-erp :is(.cs-k, .stat-card, .kpi-card) { border-radius: 6px !important; box-shadow: none !important; }
+/* زراير العمليات الجانبية (الخزائن/المستخدمين): بيضا، الأساسي أخضر والحذف بخط أحمر، ومفتاح F رمادي صغير */
+body.ns-erp :is(.ns-op-btn, .ns-side-btn) { background: #fff !important; color: #16202c !important; border: 1px solid #cbd5e1 !important; border-radius: 4px !important; box-shadow: none !important; font-weight: 500 !important; }
+body.ns-erp :is(.ns-op-btn, .ns-side-btn):hover:not(:disabled) { background: #f3f5f8 !important; transform: none !important; }
+body.ns-erp :is(.btn-op-deposit, .btn-ns-green) { background: #119744 !important; border-color: #119744 !important; color: #fff !important; }
+body.ns-erp :is(.btn-op-deposit, .btn-ns-green):hover:not(:disabled) { background: #0d7a36 !important; }
+body.ns-erp .btn-ns-danger-outline { color: #b42318 !important; }
+body.ns-erp :is(.ns-op-btn, .ns-side-btn) .badge { background: none !important; color: inherit !important; opacity: .6; border: 0 !important; font-weight: 400 !important; padding: 0 !important; }
+/* شارات النوع/الحالة/الدور: كلمة ملونة من غير خلفية ولا أيقونة */
+body.ns-erp :is(.safe-type-badge, .status-pill-active, .role-pill) { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; font-weight: 500 !important; color: #4a5868 !important; }
+body.ns-erp :is(.safe-type-badge, .status-pill-active, .role-pill) i { display: none !important; }
+body.ns-erp :is(.status-pill-active, .role-system_admin) { color: #119744 !important; }
+body.ns-erp :is(.ns-op-btn, .ns-side-btn) i { display: none !important; }
+/* زراير الأيقونات في الجداول: رمادي بإطار رفيع، والحذف بس أحمر */
+body.ns-erp td .btn-sm:is(.btn-outline-primary, .btn-outline-warning, .btn-outline-info, .btn-outline-secondary, .btn-outline-dark) { border-color: #cbd5e1 !important; color: #4a5868 !important; background: #fff !important; }
+body.ns-erp td .btn-sm:is(.btn-outline-primary, .btn-outline-warning, .btn-outline-info, .btn-outline-secondary, .btn-outline-dark):hover { background: #f3f5f8 !important; }
+/* الرصيد في الجدول رقم عادي من غير مربع */
+body.ns-erp .balance-amount-cell { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; color: #16202c !important; font-weight: 500 !important; }
+body.ns-erp .selected-safe-box { background: #fff !important; border: 1px solid #cbd5e1 !important; border-radius: 6px !important; }

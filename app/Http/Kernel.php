@@ -14,12 +14,15 @@ class Kernel extends HttpKernel
      * @var array<int, class-string|string>
      */
     protected $middleware = [
+        \App\Http\Middleware\SecurityHeaders::class,
+        \App\Http\Middleware\TrafficMeter::class,
         // \App\Http\Middleware\TrustHosts::class,
         \App\Http\Middleware\TrustProxies::class,
         \Illuminate\Http\Middleware\HandleCors::class,
         \App\Http\Middleware\PreventRequestsDuringMaintenance::class,
         \Illuminate\Foundation\Http\Middleware\ValidatePostSize::class,
         \App\Http\Middleware\TrimStrings::class,
+        \App\Http\Middleware\StripMarkup::class,
         \Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class,
     ];
 
@@ -35,9 +38,12 @@ class Kernel extends HttpKernel
             \Illuminate\Session\Middleware\StartSession::class,
             \Illuminate\View\Middleware\ShareErrorsFromSession::class,
             \App\Http\Middleware\VerifyCsrfToken::class,
+            \App\Http\Middleware\DropRemovedPosUser::class,
             \App\Http\Middleware\Idempotency::class,
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             \App\Http\Middleware\EnsureLicense::class,
+            \App\Http\Middleware\TrackLanDevice::class,
+            \App\Http\Middleware\BlockDuringCount::class,
         ],
 
         'api' => [
@@ -45,6 +51,8 @@ class Kernel extends HttpKernel
             'throttle:api',
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             \App\Http\Middleware\EnsureLicense::class,
+            \App\Http\Middleware\TrackLanDevice::class,
+            \App\Http\Middleware\BlockDuringCount::class,
         ],
     ];
 
@@ -58,6 +66,7 @@ class Kernel extends HttpKernel
     protected $routeMiddleware = [
         'auth' => \App\Http\Middleware\Authenticate::class,
         'hq' => \App\Http\Middleware\HqOnly::class,
+        'webshop' => \App\Http\Middleware\WebShopHost::class,
         'cloud.token' => \App\Http\Middleware\CloudToken::class,
         'api.token' => \App\Http\Middleware\StoreApiToken::class,
         'pos.auth' => \App\Http\Middleware\EnsurePosSession::class,

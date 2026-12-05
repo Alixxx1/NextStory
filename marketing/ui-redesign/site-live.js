@@ -1,0 +1,36 @@
+// طلب من المتجر ← إشعار في شاشة البيع بالفرع ← فتح الطلب وتعديله ورسالة ← العميل يشوف الرسالة
+const puppeteer = require('../../node_modules/puppeteer-core');
+const out = __dirname + '/after/'; const wait = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const b = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', defaultViewport: { width: 1440, height: 860 } });
+  const p = await b.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('http://127.0.0.1:8016/login', { waitUntil: 'networkidle2' });
+  await p.evaluate(async pw => { const t = document.querySelector('meta[name=csrf-token]').content;
+    await fetch('/api/auth/login', { method: 'POST', headers: { 'X-CSRF-TOKEN': t, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ username: 'admin', password: pw }) }); }, process.env.PW);
+  await p.goto('http://127.0.0.1:8016/pos/sales', { waitUntil: 'networkidle2' }); await wait(1500);
+  const s = await b.newPage(); await s.setViewport({ width: 390, height: 844, isMobile: true });
+  await s.goto('http://taqwa.localhost:8015/products?preview=b9e55c70c7bf4eff1c51812c', { waitUntil: 'networkidle2' });
+  await s.evaluate(() => localStorage.clear());
+  await s.$$eval('.pc [data-weight="0"] [data-add]', l => l.slice(3, 9).forEach(x => x.click()));
+  await s.click('.tabbar a[href="/cart"]'); await s.waitForSelector('#cartRows .ln'); await wait(400);
+  await s.type('[name=name]', 'منى أحمد'); await s.type('[name=phone]', '010' + String(Math.random()).slice(2, 10)); await s.type('[name=address]', 'عمارة 40 شارع النخيل');
+  await s.select('select[name=zone]', 'b1'); await s.select('select[name=place]', 'ل').catch(() => {});
+  const t0 = Date.now();
+  await s.click('.pay-o:has([value=cash])').catch(() => {}); await s.click('.mbar [form=orderForm]'); await wait(1500); console.log('toast', await s.$eval('#toast', x => x.textContent).catch(() => '-'), s.url()); await s.waitForFunction(() => location.pathname.startsWith('/o/'), { timeout: 15000 });
+  const orderUrl = s.url(); console.log('order placed', orderUrl);
+  await p.bringToFront();
+  await p.waitForSelector('#nsSite', { timeout: 40000 }); console.log('notice after', ((Date.now() - t0) / 1000).toFixed(1), 's:', await p.$eval('#nsSite', x => x.innerText.replace(/\n/g, ' | ')));
+  await p.screenshot({ path: out + 'site-notice.png' });
+  await Promise.all([p.waitForNavigation({ waitUntil: 'networkidle2' }), p.click('#nsSite')]); await wait(1500);
+  console.log('opened', p.url(), await p.$eval('.od-head h2', x => x.textContent));
+  await p.click('[data-q="1"][data-k="0"]'); await wait(200); await p.click('[data-del="1"]'); await wait(200);
+  await p.click('[data-a="auto"]'); await wait(200);
+  await p.click('[data-a="send"]'); await wait(2500); console.log('send', await p.$eval('#toast', x => x.textContent));
+  await p.click('[data-a="ready"]'); await wait(2500); console.log('ready', await p.$eval('.od-st', x => x.textContent));
+  await p.screenshot({ path: out + 'site-live-order.png' });
+  await s.bringToFront(); await s.goto(orderUrl, { waitUntil: 'networkidle2' }); await wait(600);
+  console.log('customer sees:', await s.$eval('.msg-shop', x => x.innerText.replace(/\n/g, ' | ')).catch(() => 'NO MESSAGE'), '| steps:', await s.$$eval('.steps li.on', l => l.length));
+  await s.screenshot({ path: out + 'site-customer.png', fullPage: true });
+  console.log('errors', errs);
+  await b.close();
+})();

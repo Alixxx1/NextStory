@@ -35,12 +35,15 @@ class InventoryItemController extends Controller
 
         // قراءة مباشرة بدون بناء موديل لكل صنف (أسرع ~5 مرات مع آلاف الأصناف)
         $catNames = DB::table('categories')->pluck('name', 'id');
-        $items = DB::table('items')->orderByDesc('id')->get()
+        // النافذة المدمجة (F7 في البيع / صنف جديد من المشتريات): الصنف المطلوب بس بدل 2000 صنف، والباركود الجاي بيتحسب هنا
+        $embed = request()->boolean('embed');
+        $items = DB::table('items')->when($embed, fn ($q) => $q->where('id', (int) request('edit')))->orderByDesc('id')->get()
             ->map(fn ($r) => $this->formatItemRow($r, $catNames[$r->category_id] ?? null, []));
 
         return view('inventory.items', [
             'initialCategories' => $categories,
             'initialProducts' => $items,
+            'embedNextBarcode' => $embed ? max(1000000, 1 + (int) DB::table('items')->pluck('barcode')->filter(fn ($b) => preg_match('/^\d{7}$/', (string) $b))->map(fn ($b) => (int) $b)->max()) : null,
         ]);
     }
 
@@ -389,7 +392,7 @@ class InventoryItemController extends Controller
     public function posItemsApi()
     {
         $items = Item::where('is_disabled', false)->orderByDesc('is_pinned')->orderBy('name')->get()->map(function ($item) {
-            return $this->formatPosItem($item);
+            return self::posItem($item);
         });
 
         return response()->json($items);
@@ -448,10 +451,10 @@ class InventoryItemController extends Controller
         ]);
         $item->save();
 
-        return response()->json(['item' => $this->formatPosItem($item)]);
+        return response()->json(['item' => self::posItem($item)]);
     }
 
-    private function formatPosItem(Item $item): array
+    public static function posItem(Item $item): array
     {
         return [
             'id' => $item->id,
@@ -460,7 +463,7 @@ class InventoryItemController extends Controller
             'desc' => $item->description ?? '',
             'barcode' => $item->barcode ?? '',
             'stock' => (float) $item->qty,
-            'buyPrice' => (float) $item->last_buy_price,
+            'buyPrice' => \App\Support\PosAuth::seesCost() ? (float) $item->last_buy_price : 0, // الكاشير العادي ما بيوصلوش سعر الشراء أصلاً (السيرفر بيحسب التكلفة بنفسه وقت الحفظ)
             'salePrice' => (float) $item->retail_price,
             'retailPrice' => (float) $item->retail_price,
             'semiWholesalePrice' => $item->semi_wholesale_price !== null ? (float) $item->semi_wholesale_price : null,
@@ -469,6 +472,20 @@ class InventoryItemController extends Controller
             'quantityType' => in_array($item->unit, ['كيلو', 'لتر']) ? 'weight' : 'piece',
             'allowPriceEdit' => (bool) $item->allow_price_edit,
             'subUnits' => $item->sub_units ?? [],
+            'offer' => \App\Support\Offers::active()[$item->id] ?? null, // عرض شغال النهارده (شاشة البيع بتحسب سعره)
         ];
+    }
+
+    /** زرار المخزن: تعديل سعر البيع في الكاشير (free لأي كاشير من غير باسورد / all لكل الأصناف بباسورد المدير أو الصلاحية / selected للمحددة / none مقفول نهائي) */
+    public function priceEditMode(Request $request)
+    {
+        if ($request->isMethod('post')) {
+            abort_unless(\App\Support\PosAuth::isManager() || \App\Support\PosAuth::hasPermission('inventory.items'), 403, 'تغيير تعديل السعر للمدير بس');
+            $m = $request->validate(['mode' => 'required|in:free,all,selected,none'])['mode'];
+            abort_if($m === 'free' && !\App\Support\PosAuth::isManager(), 403, 'فتح تعديل السعر لأي كاشير من غير باسورد للمدير بس');
+            \App\Support\SystemSettings::putMany(['price_edit_mode' => $m]);
+            \App\Support\SecurityAlert::raise('price_edit_mode', 'تغيير إتاحة تعديل السعر في الكاشير: ' . ['free' => 'لأي كاشير من غير باسورد', 'all' => 'لكل الأصناف بباسورد المدير', 'selected' => 'للأصناف المحددة بس', 'none' => 'مقفول نهائي'][$m], [], null, null, 'warning');
+        }
+        return response()->json(['mode' => \App\Support\SystemSettings::get('price_edit_mode', 'selected')]);
     }
 }

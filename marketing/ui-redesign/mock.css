@@ -1,0 +1,20 @@
+/* معاينة فقط (مش في البرنامج): خط واحد، أوزان أخف، من غير ظلال ولا ألوان باستيل، زوايا أصغر، أيقونات أقل */
+:root{--ink:#16202c;--ink2:#4a5868;--line:#d5dbe3;--bg:#eef1f4;--card:#fff;--navy:#17283d;--green:#119744}
+html,body,button,input,select,textarea,table,th,td,.btn,.form-control,.form-select,h1,h2,h3,h4,h5,h6,label,span,div,a{font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif!important;letter-spacing:0!important}
+body{background:var(--bg)!important;color:var(--ink)!important;font-size:14px}
+*{box-shadow:none!important;text-shadow:none!important}
+b,strong,th,h1,h2,h3,h4,h5,.fw-bold,.fw-bolder{font-weight:600!important}
+h1,h2,h3,.page-title{font-size:18px!important}
+td,th,input,.num,[class*=total],[class*=amount]{font-variant-numeric:tabular-nums lining-nums}
+.card,.panel,.box,section,[class*=card],[class*=panel],[class*=-box],.modal-content{border-radius:6px!important;border-color:var(--line)!important}
+.btn,button,.form-control,.form-select,input,select{border-radius:4px!important}
+.btn,button{font-weight:500!important;background-image:none!important}
+.btn:not(.btn-success):not(.btn-primary):not(.btn-danger):not([class*=green]):not([class*=pay]),button:not(.btn-success):not([class*=green]):not([class*=pay]):not(.btn-close){background:#fff!important;color:var(--ink)!important;border:1px solid var(--line)!important}
+.btn-success,.btn-primary,[class*=pay],[class*=btn-green]{background:var(--green)!important;border-color:var(--green)!important;color:#fff!important}
+.btn-danger,[class*=btn-del],[class*=danger]{background:#fff!important;color:#b42318!important;border:1px solid #e7b4ae!important}
+.btn i,button i,.btn svg,button svg{display:none!important}
+table thead th,.table thead th{background:#f3f5f8!important;color:var(--ink2)!important;font-size:12.5px!important;font-weight:600!important;border-bottom:1px solid var(--line)!important}
+table td,.table td{border-color:#e6eaef!important;padding-top:7px!important;padding-bottom:7px!important}
+.badge,[class*=pill],[class*=tag],[class*=chip]{border-radius:3px!important;font-weight:500!important}
+kbd,.kbd,[class*=kbd]{background:transparent!important;border:1px solid var(--line)!important;color:var(--ink2)!important;font-weight:500!important;font-size:11px!important;padding:0 4px!important}
+input:focus,select:focus,.form-control:focus{outline:2px solid var(--green)!important;outline-offset:-1px;border-color:var(--green)!important}

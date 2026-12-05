@@ -524,8 +524,10 @@
         }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-inventory.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
-<body class="ns-erp">
+<body class="ns-erp inv-page">
 
     <header class="ns-header">
         <div class="ns-header-right">
@@ -776,7 +778,7 @@
             const y = dObj.getFullYear();
             const m = String(dObj.getMonth() + 1).padStart(2, '0');
             const d = String(dObj.getDate()).padStart(2, '0');
-            return `${days[dObj.getDay()]} ${toArabicDigits(`${y}/${m}/${d}`)}`;
+            return `${days[dObj.getDay()]} ${y}/${m}/${d}`;
         }
 
         // تجميع حركات تسوية الأرصدة لكل صنف من محاضر التسوية الفعلية في قاعدة البيانات

@@ -2,7 +2,7 @@
 <body class="lc">
 <div class="auth">
     <aside class="auth-side">
-        <div class="lc-brand"><i class="fa-solid fa-store"></i><div>NextStore HQ<small>لوحة مالك النظام</small></div></div>
+        <div class="lc-brand"><img class="lc-logo" src="/brand/logo-64.png" alt="NextStore"><div>NextStore HQ<small>لوحة مالك النظام</small></div></div>
         <h1>إدارة التراخيص والمتاجر<br>من مكان واحد</h1>
         <ul class="auth-feat">
             @foreach (['inbox' => 'طلبات التفعيل والموافقة عليها', 'shop' => 'المتاجر: تجديد، ترقية، إيقاف', 'tags' => 'الخطط والأسعار', 'cloud' => 'ربط Cloud Pro ومزامنة المتاجر'] as $ic => $t)

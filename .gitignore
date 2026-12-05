@@ -17,3 +17,13 @@ yarn-error.log
 # WhatsApp Bot files
 .wwebjs_auth/
 .wwebjs_cache/
+/storage/app/whatsapp
+
+/electron-app/customer
+/public/b
+
+# فيديوهات الإعلانات (كبيرة)
+/marketing/ad-video/raw/
+/marketing/ad-video/music/
+/marketing/ad-video/work/
+/marketing/ad-video/output/

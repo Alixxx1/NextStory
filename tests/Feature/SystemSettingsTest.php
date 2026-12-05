@@ -164,8 +164,58 @@ class SystemSettingsTest extends TestCase
         ]])->assertOk()->assertJsonPath('settings.qr_mode', 'pay')->assertJsonPath('settings.instapay_value', 'greeny@instapay');
 
         $this->withSession($session)->postJson('/api/settings/save', ['settings' => ['qr_mode' => 'wrong']])->assertStatus(422);
+        $this->withSession($session)->postJson('/api/settings/save', ['settings' => ['qr_mode' => 'none']])->assertOk()->assertJsonPath('settings.qr_mode', 'none');
 
         $this->withSession($session)->get('/settings')->assertOk()
             ->assertSee('data-setting="qr_mode"', false)->assertSee('data-setting="instapay_value"', false)->assertSee('/vendor/qrcode/qrcode.js', false);
+    }
+
+    /** الطابعة لكل جهاز: الرئيسي والتابع كل واحد بطابعته وهوامشه، وشكل الفاتورة/اسم المحل مشترك */
+    public function test_printer_settings_are_saved_per_device(): void
+    {
+        $admin = ['pos_user' => ['id' => 1, 'role' => 'system_admin', 'permissions' => ['*']]];
+        $client = ['X-NS-Device' => str_repeat('a', 64)];
+        $this->withSession($admin)->postJson('/api/settings/save', ['settings' => ['printer_primary' => 'XP-80 Main', 'margin_top' => 0, 'shop_name' => 'المحل']])->assertOk();
+        $this->withSession($admin)->withHeaders($client)->postJson('/api/settings/save', ['settings' => ['printer_primary' => 'POS-58 Cashier', 'margin_top' => 6]])
+            ->assertOk()->assertJsonPath('settings.printer_primary', 'POS-58 Cashier')->assertJsonPath('settings.shop_name', 'المحل');
+        $this->flushHeaders();
+        $this->withSession($admin)->getJson('/api/settings/printers')->assertOk();
+        $this->assertSame('XP-80 Main', SystemSettings::get('printer_primary'), 'الرئيسي ما اتأثرش بحفظ التابع');
+        $this->assertSame(0, SystemSettings::get('margin_top'));
+        $this->withSession($admin)->withHeaders($client)->postJson('/api/settings/save', ['settings' => ['shop_name' => 'المحل الجديد']])
+            ->assertOk()->assertJsonPath('settings.printer_primary', 'POS-58 Cashier')->assertJsonPath('settings.margin_top', 6);
+        $this->flushHeaders(); $this->withSession($admin)->getJson('/api/settings/printers')->assertOk();
+        $this->assertSame('المحل الجديد', SystemSettings::get('shop_name'), 'المشترك اتغير للكل');
+        $this->assertSame('XP-80 Main', SystemSettings::get('printer_primary'));
+    }
+
+    /** التحديث ما يغيّرش إعداد المحل: المحفوظ زي ما هو، واللي ما اتحفظش يتثبّت بقيمته، والكاش القديم ما يطلّعش إعداد جديد فاضي */
+    public function test_update_keeps_every_shop_setting(): void
+    {
+        \App\Support\SystemSettings::putMany(['qr_mode' => 'none', 'sale_credit_default' => true, 'drawer_with_print' => false]);
+        $before = \App\Support\SystemSettings::all();
+        $old = \Illuminate\Support\Facades\Cache::get('system_settings.values.v1');
+        unset($old['invoice_rounding'], $old['print_templates']['report']); // كاش نسخة أقدم ناقص إعداد
+        \Illuminate\Support\Facades\Cache::forever('system_settings.values.v1', $old);
+        $this->assertSame('1', \App\Support\SystemSettings::all()['invoice_rounding']);
+
+        \App\Support\SystemSettings::afterUpdate();
+        $this->assertEquals($before, \App\Support\SystemSettings::all());
+        $saved = \Illuminate\Support\Facades\DB::table('system_settings')->pluck('setting_value', 'setting_key');
+        $this->assertSame('"none"', $saved['qr_mode']);
+        $this->assertSame('"1"', $saved['invoice_rounding']); // اتثبّت، فتغيير الافتراضي في نسخة جاية ما يأثرش
+        $this->assertArrayNotHasKey('cloud_sync_cursors', $saved->all());
+        foreach (glob(database_path('migrations/*.php')) as $m) {
+            if (!str_contains($m, 'create_system_settings')) $this->assertStringNotContainsString('system_settings', file_get_contents($m), basename($m) . ' ممنوع migration تغيّر إعدادات المحل');
+        }
+    }
+
+    /** الحفظ بيلمس اللي اتبعت بس */
+    public function test_saving_one_setting_never_touches_the_others(): void
+    {
+        $session = ['pos_user' => ['id' => 1, 'full_name' => 'مدير', 'role' => 'system_admin', 'permissions' => ['*']]];
+        \App\Support\SystemSettings::putMany(['receipt_final_line' => 'شكراً', 'qr_mode' => 'link']);
+        $this->withSession($session)->postJson('/api/settings/save', ['settings' => ['qr_mode' => 'pay']])->assertOk()->assertJsonPath('settings.receipt_final_line', 'شكراً');
+        $this->assertSame(['qr_mode', 'receipt_final_line'], \Illuminate\Support\Facades\DB::table('system_settings')->orderBy('setting_key')->pluck('setting_key')->all());
     }
 }

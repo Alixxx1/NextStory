@@ -15,6 +15,19 @@
         return { gross, service, disc, rounding, net, returns, paid, cost, itemDisc: num(o.itemDiscount), due: Math.max(0, net - returns - paid), profit: net - returns - cost };
     }
 
+    const lineTotal = it => num(it.total) || num(it.qty) * num(it.price);
+    /** الفاتورة بعد المرتجع: الأصناف بالكمية الباقية (اللي رجع كله بيتشال) والإجمالي = الصافي − المرتجع */
+    function afterReturns(o) {
+        const m = metrics(o);
+        const items = (o.items || []).map(it => ({ ...it, left: num(it.qty) - num(it.returned_qty) })).filter(it => it.left > 0.0005)
+            .map(it => ({ name: it.name, unit: Number.isInteger(num(it.left)) ? 'قطعة' : 'كيلو', price: it.price, quantity: Number(it.left.toFixed(3)), total: Math.round(lineTotal(it) * it.left / (num(it.qty) || 1) * 100) / 100 }));
+        const total = Math.max(0, Math.round((m.net - m.returns) * 100) / 100);
+        const sub = items.reduce((s, x) => s + x.total, 0);
+        const disc = Math.max(0, Math.round((sub + m.service - total) * 100) / 100); // الخصم بعد المرتجع (عشان الإجمالي يطابق)
+        const paid = Math.min(m.paid, total);
+        return { items, subtotal: sub, discount: disc, total, paid, due: Math.max(0, Math.round((total - paid) * 100) / 100) };
+    }
+
     function card(title, strong, lines) {
         return `<div class="iv-card"><h6>${title}</h6><div class="iv-strong">${strong}</div>${lines.filter(Boolean).map(l => `<div class="iv-line">${l}</div>`).join('')}</div>`;
     }
@@ -36,7 +49,7 @@
             m.returns > 0 ? '<span class="iv-chip is-warn">عليها مرتجع</span>' : ''
         ].join('');
         $('ivCards').innerHTML = [
-            card('العميل', `${esc(o.customerName || 'عميل نقدي')}${o.customerCode ? ` <span class="text-muted en-digit" style="font-size:12px">#${esc(o.customerCode)}</span>` : ''}`, [
+            card('العميل', `${esc(o.customerName || 'عميل نقدي')}${o.customerVip ? ' <b style="background:#17283d;color:#f5c518;border-radius:4px;padding:0 5px;font:800 11px Arial">VIP</b>' : ''}${o.customerCode ? ` <span class="text-muted en-digit" style="font-size:12px">#${esc(o.customerCode)}</span>` : ''}`, [
                 o.customerPhone ? `<i class="fas fa-phone ms-1 text-muted"></i><span class="en-digit">${esc(o.customerPhone)}</span>` : '',
                 o.customerAddress ? `<i class="fas fa-location-dot ms-1 text-muted"></i>${esc(o.customerAddress)}${o.customerZone ? ` (${esc(o.customerZone)})` : ''}` : ''
             ]),
@@ -48,6 +61,18 @@
             o.deleted && o.cancelReason ? `<div class="iv-note" style="background:#fef2f2;border-color:#fecaca;color:#991b1b"><i class="fas fa-ban ms-1"></i> أُلغيت بواسطة ${esc(o.cancelledBy || '—')}: ${esc(o.cancelReason)}</div>` : '',
             o.note ? `<div class="iv-note"><i class="fas fa-note-sticky ms-1"></i> ${esc(o.note)}</div>` : ''
         ].join('');
+        // عليها مرتجع: الشاشة نصين — الفاتورة الأصلية ← بعد المرتجع
+        const hasRet = m.returns > 0 && items.some(it => num(it.returned_qty) > 0);
+        $('ivSplit').hidden = !hasRet; $('ivSingle').hidden = hasRet;
+        if (hasRet) {
+            const after = afterReturns(o);
+            $('ivBefore').innerHTML = items.map(it => `<tr class="${num(it.returned_qty) > 0 ? 'iv-hit' : ''}"><td class="iv-name">${esc(it.name)}</td><td class="en-digit">${qty(it.qty)}</td><td class="en-digit">${money(it.price)}</td><td class="en-digit fw-bold">${money(lineTotal(it))}</td></tr>`).join('');
+            $('ivAfter').innerHTML = items.map(it => { const left = num(it.qty) - num(it.returned_qty), r = num(it.returned_qty);
+                return `<tr class="${left <= 0.0005 ? 'iv-gone' : r > 0 ? 'iv-hit' : ''}"><td class="iv-name">${esc(it.name)}${r > 0 ? `<small class="iv-retq">رجع <span class="en-digit">${qty(r)}</span></small>` : ''}</td><td class="en-digit">${left <= 0.0005 ? '0' : qty(left)}</td><td class="en-digit">${money(it.price)}</td><td class="en-digit fw-bold">${money(lineTotal(it) * Math.max(0, left) / (num(it.qty) || 1))}</td></tr>`; }).join('');
+            $('ivBeforeTotal').textContent = `${money(m.net)} ج.م`;
+            $('ivAfterTotal').textContent = `${money(after.total)} ج.م`;
+            $('ivRetTotal').textContent = `${money(m.returns)} ج.م`;
+        }
         $('ivItems').innerHTML = items.length ? items.map((it, i) => `<tr>
                 <td class="en-digit">${i + 1}</td>
                 <td class="iv-name">${esc(it.name)}${it.is_external ? '<span class="iv-ext">خوارج</span>' : ''}</td>
@@ -72,7 +97,7 @@
             <div class="iv-total"><span>صافي الفاتورة</span><b class="en-digit">${money(m.net)} ج.م</b></div>
             ${row('المدفوع', `${money(m.paid)} ج.م`)}
             ${m.due > 0 ? row('المتبقي (آجل)', `${money(m.due)} ج.م`, 'is-minus') : ''}
-            ${m.returns > 0 ? row('المرتجع', `${money(m.returns)} ج.م`, 'is-minus') : ''}
+            ${m.returns > 0 ? row('المرتجع', `${money(m.returns)} ج.م`, 'is-minus') + `<div class="iv-total" style="background:#eef2ff;border-color:#c7d2fe"><span style="color:#3730a3">الفاتورة بعد المرتجع</span><b class="en-digit" style="color:#3730a3">${money(Math.max(0, m.net - m.returns))} ج.م</b></div>` : ''}
             ${options.showProfits ? `<div class="iv-sep"></div>${row('التكلفة', `${money(m.cost)} ج.م`)}${row('الربح', `${money(m.profit)} ج.م`, 'iv-profit')}` : ''}`;
         $('ivBtnReturn').disabled = Boolean(o.deleted) || o.status === 'suspended';
         $('ivBtnCustomer').disabled = isCash;
@@ -87,14 +112,15 @@
         btn.disabled = true;
         label('fa-spinner fa-spin', 'جاري الطباعة...', true);
         try {
-            await window.NextStoreReceipt.printSales({
-                number: o.orderNo, date: o.createdAt, cashier: o.createdBy, customerCode: o.orderType === 'توصيل' ? o.customerCode : '', dispatchCode: o.orderType === 'توصيل' ? `d${o.orderNo}` : '',
-                customerName: o.customerId ? o.customerName : '', customerPhone: o.customerPhone, customerAddress: o.customerAddress,
-                items: (o.items || []).map(it => ({ name: it.name, unit: Number.isInteger(num(it.qty)) ? 'قطعة' : 'كيلو', price: it.price, quantity: it.qty, total: it.total || num(it.qty) * num(it.price) })),
-                subtotal: m.gross, discount: m.disc, deliveryFee: m.service, total: m.net,
-                totalBeforeRounding: m.net - m.rounding, rounding: m.rounding, paid: m.paid, due: m.due,
-                customerBalanceBefore: null, customerBalanceAfter: null
-            }, { titleText: 'نسخة فاتورة' });
+            const head = {
+                number: o.orderNo, date: o.createdAt, cashier: o.createdBy, vip: !!o.customerVip, customerCode: o.orderType === 'توصيل' ? o.customerCode : '', dispatchCode: o.orderType === 'توصيل' ? (window.NextStoreDispatch ? NextStoreDispatch.code(o.orderNo) : '99' + String(o.orderNo).padStart(8, '0')) : '',
+                customerName: o.customerId ? o.customerName : '', customerPhone: o.customerPhone, customerAddress: o.customerAddress, customerBalanceBefore: null, customerBalanceAfter: null };
+            // عليها مرتجع ← النسخة المطبوعة هي الفاتورة بعد المرتجع
+            const a = m.returns > 0 ? afterReturns(o) : null;
+            await window.NextStoreReceipt.printSales(a ? { ...head, items: a.items, subtotal: a.subtotal, discount: a.discount, deliveryFee: m.service, total: a.total, totalBeforeRounding: a.total, rounding: 0, paid: a.paid, due: a.due }
+                : { ...head, items: (o.items || []).map(it => ({ name: it.name, unit: Number.isInteger(num(it.qty)) ? 'قطعة' : 'كيلو', price: it.price, quantity: it.qty, total: lineTotal(it) })),
+                    subtotal: m.gross, discount: m.disc, deliveryFee: m.service, total: m.net, totalBeforeRounding: m.net - m.rounding, rounding: m.rounding, paid: m.paid, due: m.due },
+                { titleText: a ? 'نسخة فاتورة (بعد المرتجع)' : 'نسخة فاتورة' });
             label('fa-check', 'اتبعتت للطابعة', true);
         } catch (error) {
             if (window.Swal) Swal.fire('تعذرت الطباعة', error.message || 'تحقق من إعدادات الطابعة.', 'error');

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Purchases;
 use App\Support\Balance;
 use App\Support\Money;
 use App\Support\PosAuth;
+use App\Support\Safe;
 use App\Support\Sequence;
 use App\Support\Stock;
 use App\Http\Controllers\Controller;
@@ -26,22 +27,6 @@ class PurchaseController extends Controller
         return view('purchases.create', $this->buildCreatePayload());
     }
 
-    // 2. شاشة سجل فواتير المشتريات (/purchases/log و /purchases/index)
-    public function index()
-    {
-        $invoices = PurchaseInvoice::withTrashed()
-            ->with(['items', 'supplier'])
-            ->orderByDesc('id')
-            ->get()
-            ->map(fn (PurchaseInvoice $inv) => $this->formatInvoiceForFrontend($inv))
-            ->values()
-            ->all();
-
-        return view('purchases.index', [
-            'initialInvoices' => $invoices,
-        ]);
-    }
-
     // 3. API جلب البيانات التأسيسية لشاشة إنشاء فاتورة المشتريات
     public function bootstrapData(Request $request)
     {
@@ -57,23 +42,6 @@ class PurchaseController extends Controller
         }
 
         return response()->json($payload);
-    }
-
-    // 4. API جلب قائمة فواتير المشتريات لسجل المشتريات
-    public function getInvoicesLog()
-    {
-        $invoices = PurchaseInvoice::withTrashed()
-            ->with(['items', 'supplier'])
-            ->orderByDesc('id')
-            ->get()
-            ->map(fn (PurchaseInvoice $inv) => $this->formatInvoiceForFrontend($inv))
-            ->values()
-            ->all();
-
-        return response()->json([
-            'status' => 'success',
-            'invoices' => $invoices,
-        ]);
     }
 
     private function buildCreatePayload(): array
@@ -101,7 +69,7 @@ class PurchaseController extends Controller
             ->values()
             ->all();
 
-        $suppliers = Supplier::orderBy('company')
+        $suppliers = Supplier::orderByDesc('is_system')->orderBy('company')
             ->get()
             ->map(fn (Supplier $sup) => [
                 'id' => (string) $sup->id,
@@ -111,7 +79,8 @@ class PurchaseController extends Controller
                 'phone' => $sup->phone ?? '',
                 'address' => $sup->address ?? '',
                 'email' => $sup->email ?? '',
-                'isCash' => false,
+                'isCash' => (bool) $sup->is_system,
+                'balance' => ($sup->balance_type === 'debit' ? -1 : 1) * (float) $sup->balance,
             ])
             ->values()
             ->all();
@@ -122,6 +91,7 @@ class PurchaseController extends Controller
             'initialProducts' => $products,
             'initialSuppliers' => $suppliers,
             'initialNextCode' => $nextCode,
+            'places' => Safe::options(),
         ];
     }
 
@@ -136,7 +106,7 @@ class PurchaseController extends Controller
             'phone' => $supplierObj->phone ?? '',
             'address' => $supplierObj->address ?? '',
             'email' => $supplierObj->email ?? '',
-            'isCash' => false,
+            'isCash' => (bool) $supplierObj->is_system,
         ] : [
             'id' => 'cash-supplier',
             'code' => '000',
@@ -164,7 +134,7 @@ class PurchaseController extends Controller
             'remaining' => (float) $inv->remaining,
             'paymentType' => $inv->payment_type ?: 'cash',
             'paymentMethod' => $inv->payment_method ?: 'cash',
-            'source' => $inv->source ?: 'drawer',
+            'source' => Safe::check($inv->source) ?? 'drawer',
             'notes' => $inv->notes ?? '',
             'invoiceDiscount' => (float) $inv->invoice_discount,
             'invoiceExtra' => (float) $inv->invoice_extra,
@@ -206,7 +176,7 @@ class PurchaseController extends Controller
             'supplier' => 'nullable|string|max:150',
             'paymentType' => 'required|in:cash,credit',
             'paymentMethod' => 'required|string|max:30',
-            'source' => 'required|in:drawer,main-treasury',
+            'source' => 'required|string|max:30',
             'invoiceDiscount' => 'nullable|numeric|min:0',
             'invoiceExtra' => 'nullable|numeric|min:0',
             'paid' => 'required|numeric|min:0',
@@ -214,6 +184,12 @@ class PurchaseController extends Controller
             'items' => 'required|array|min:1',
             'items.*.product.id' => 'required',
             'items.*.product.name' => 'required|string',
+            'items.*.product.category' => 'nullable|string|max:150',
+            'items.*.product.barcode' => 'nullable|string|max:100',
+            'items.*.product.unit' => 'nullable|string|max:60',
+            'items.*.product.description' => 'nullable|string|max:1000',
+            'items.*.originalSell' => 'nullable|numeric|min:0',
+            'items.*.notes' => 'nullable|string|max:500',
             'items.*.quantity' => 'required|numeric|gt:0',
             'items.*.cost' => 'required|numeric|min:0',
             'items.*.discount' => 'nullable|numeric|min:0',
@@ -223,6 +199,10 @@ class PurchaseController extends Controller
             'items.*.packs.*.factor' => 'required|numeric|gt:0',
             'items.*.packs.*.price' => 'required|numeric|gt:0',
         ]);
+
+        if (!($data['source'] = Safe::check($data['source']))) {
+            return response()->json(['message' => 'اختار المكان اللي هيتدفع منه (الدرج أو خزنة).'], 422);
+        }
 
         return DB::transaction(function () use ($data) {
             $editingId = !empty($data['id']) && is_numeric($data['id']) ? (int) $data['id'] : null;
@@ -235,15 +215,16 @@ class PurchaseController extends Controller
                         'message' => 'لا يمكن تعديل هذه الفاتورة لأنها محذوفة أو أن الوردية التي سُجلت فيها مغلقة.'
                     ], 422);
                 }
+                if ($blocked = $this->hasReturns($invoice)) return $blocked;
 
                 // عكس أثر الفاتورة القديمة من المخزن ومن حساب المورد قبل تسجيل التعديل الجديد
                 $this->reversePurchaseInventoryAndSupplierEffect($invoice);
                 $invoice->items()->delete();
             }
 
-            $isCashSupplier = empty($data['supplierId']) || $data['supplierId'] === 'cash-supplier' || !is_numeric($data['supplierId']);
-            $supplierModel = !$isCashSupplier ? Supplier::find($data['supplierId']) : null;
-            $supplierName = $supplierModel ? $supplierModel->company : ($data['supplier'] ?? 'مورد نقدي عام');
+            $supplierModel = Supplier::withTrashed()->find(Supplier::resolveId($data['supplierId'] ?? null));
+            $supplierName = $supplierModel->company ?: $supplierModel->contact;
+            if ($supplierModel->is_system) $data['paymentType'] = 'cash'; // المورد النقدي ما عليهوش آجل
 
             $subTotal = 0;
             $itemNames = [];
@@ -273,7 +254,7 @@ class PurchaseController extends Controller
                 'code' => $code,
                 'paper_number' => $paperNumber,
                 'invoice_date' => $invoiceDate,
-                'supplier_id' => $supplierModel ? $supplierModel->id : null,
+                'supplier_id' => $supplierModel->id,
                 'supplier_name' => $supplierName,
                 'product_count' => count($data['items']),
                 'sub_total' => $subTotal,
@@ -322,10 +303,10 @@ class PurchaseController extends Controller
                     'purchase_invoice_id' => $invoice->id,
                     'item_id' => $itemModel ? $itemModel->id : null,
                     'name' => $prod['name'],
-                    'category_name' => $prod['category'] ?? 'عام',
-                    'barcode' => $prod['barcode'] ?? '',
-                    'unit' => $prod['unit'] ?? 'قطعة',
-                    'quantity_type' => $prod['quantityType'] ?? 'piece',
+                    'category_name' => ($prod['category'] ?? '') ?: 'عام',
+                    'barcode' => ($itemModel->barcode ?? ($prod['barcode'] ?? '')) ?: '',
+                    'unit' => $unit = ($itemModel->unit ?? ($prod['unit'] ?? '')) ?: 'قطعة', // من الصنف نفسه: كانت بتتسجل "قطعة" دايماً فمرتجع المورد يرفض الكسور
+                    'quantity_type' => in_array($unit, ['كيلو', 'لتر']) ? 'weight' : 'piece',
                     'description' => $prod['description'] ?? '',
                     'quantity' => $qty,
                     'cost' => $cost,
@@ -342,7 +323,7 @@ class PurchaseController extends Controller
                         'last_buy_price' => $netUnitCost,
                         'last_buy_date' => str_replace('-', '/', $invoiceDate),
                         'retail_price' => $sell > 0 ? $sell : $itemModel->retail_price,
-                        'supplier_name' => $supplierName !== 'مورد نقدي عام' ? $supplierName : $itemModel->supplier_name,
+                        'supplier_name' => $supplierModel->is_system ? $itemModel->supplier_name : $supplierName,
                         'has_purchase_invoice' => true,
                     ] + (empty($row['packs']) ? [] : ['sub_units' => array_map(function ($u) use ($row) { // أسعار العبوات اللي اتراجعت مع تغيّر السعر
                         $new = collect($row['packs'])->first(fn ($p) => $p['name'] === ($u['name'] ?? '') && (float) $p['factor'] === (float) ($u['factor'] ?? 0));
@@ -352,8 +333,9 @@ class PurchaseController extends Controller
                 }
             }
 
-            // تحديث رصيد المورد في حال وجود مبلغ آجل متبقي (remaining > 0)
-            Balance::supplier($supplierModel?->id, $remaining);
+            // المتبقي على حساب المورد، والمدفوع بيطلع من المكان المختار بالظبط
+            Balance::supplier($supplierModel->id, $remaining);
+            Safe::move($data['source'], -$paid, "فاتورة مشتريات #{$code} - {$supplierName}");
 
             $invoice->load(['items', 'supplier']);
 
@@ -377,6 +359,7 @@ class PurchaseController extends Controller
             if ($invoice->trashed()) {
                 return response()->json(['message' => 'الفاتورة محذوفة بالفعل.'], 422);
             }
+            if ($blocked = $this->hasReturns($invoice)) return $blocked;
             \App\Support\SecurityAlert::raise('purchase_deleted', "حذف فاتورة مشتريات #{$invoice->code}", ['المورد' => $invoice->supplier_name], (float) $invoice->total, (string) $invoice->code, 'danger');
 
             $this->reversePurchaseInventoryAndSupplierEffect($invoice);
@@ -391,6 +374,13 @@ class PurchaseController extends Controller
         });
     }
 
+    /** فاتورة عليها مرتجع: تعديلها أو حذفها كان بيخصم المرتجع من المخزن والحساب مرتين ← يتمسح المرتجع الأول */
+    private function hasReturns(PurchaseInvoice $invoice): ?\Illuminate\Http\JsonResponse
+    {
+        return $invoice->items->contains(fn ($i) => (float) $i->returned_qty > 0.0005)
+            ? response()->json(['message' => 'الفاتورة دي عليها مرتجع للمورد. احذف المرتجع الأول من سجل مرتجعات الموردين وبعدين عدّل أو احذف الفاتورة.'], 422) : null;
+    }
+
     private function reversePurchaseInventoryAndSupplierEffect(PurchaseInvoice $invoice): void
     {
         foreach ($invoice->items as $pItem) {
@@ -402,6 +392,7 @@ class PurchaseController extends Controller
             }
         }
         Balance::supplier($invoice->supplier_id, -(float) $invoice->remaining);
+        Safe::move($invoice->source, (float) $invoice->paid, "عكس فاتورة مشتريات #{$invoice->code}");
     }
 
 
@@ -417,14 +408,6 @@ class PurchaseController extends Controller
         return view('returns.supplier_create', $this->buildSupplierReturnBootstrap());
     }
 
-    // 8. شاشة سجل مرتجعات الموردين (/returns/suppliers)
-    public function supplierReturnsIndex()
-    {
-        return view('returns.suppliers', [
-            'initialSupplierReturns' => $this->getFormattedSupplierReturns(),
-        ]);
-    }
-
     // 9. API جلب بيانات الموردين والأصناف المتاحة للإرجاع من فواتير المشتريات
     public function supplierReturnBootstrapApi()
     {
@@ -437,28 +420,25 @@ class PurchaseController extends Controller
             ->orderByDesc('id')
             ->get();
 
+        $units = DB::table('items')->pluck('unit', 'id'); // الوحدة الحالية للصنف (القديم اتسجل "قطعة" بالغلط، أو الوحدة اتغيرت)
+        $cashId = Supplier::cash()->id;
         $suppliersMap = [];
         $supplierProductsCatalog = [];
 
+        // كل الموردين والنقدي أولهم
+        foreach (DB::table('suppliers')->whereNull('deleted_at')->orderByDesc('is_system')->orderBy('id')->get() as $s) {
+            $suppliersMap[(string) $s->id] = [
+                'id' => (string) $s->id,
+                'code' => $s->code ?: str_pad((string) $s->id, 3, '0', STR_PAD_LEFT),
+                'name' => $s->company ?: $s->contact,
+                'phone' => $s->phone ?: '-',
+                'balance' => ($s->balance_type === 'debit' ? -1 : 1) * (float) $s->balance,
+                'isCash' => (bool) $s->is_system,
+            ];
+        }
+
         foreach ($invoices as $inv) {
-            $supObj = $inv->supplier;
-            $supId = $inv->supplier_id ? (string) $inv->supplier_id : 'cash-supplier';
-            $isCash = ($supId === 'cash-supplier');
-
-            if (!isset($suppliersMap[$supId])) {
-                $signedBal = $supObj
-                    ? (($supObj->balance_type === 'debit' ? -1 : 1) * (float) $supObj->balance)
-                    : 0;
-
-                $suppliersMap[$supId] = [
-                    'id' => $supId,
-                    'code' => $supObj ? ($supObj->code ?: str_pad((string) $supObj->id, 3, '0', STR_PAD_LEFT)) : '000',
-                    'name' => $supObj ? $supObj->company : ($inv->supplier_name ?: 'مورد نقدي عام'),
-                    'phone' => $supObj ? ($supObj->phone ?: '-') : '-',
-                    'balance' => $signedBal,
-                    'isCash' => $isCash,
-                ];
-            }
+            $supId = (string) ($inv->supplier_id ?: $cashId);
 
             $paperCode = $inv->paper_number ?: (string) $inv->code;
 
@@ -485,8 +465,9 @@ class PurchaseController extends Controller
                     'name' => $line->name,
                     'category' => $line->category_name ?: 'بدون تصنيف',
                     'barcode' => $line->barcode ?: '-',
-                    'unit' => $line->unit ?: 'قطعة',
-                    'quantityType' => $line->quantity_type ?: 'piece',
+                    'unit' => $unit = ($units[$line->item_id] ?? '') ?: ($line->unit ?: 'قطعة'),
+                    // بالكيلو/اللتر، أو وحدة مش عدد (جرام/متر)، أو متشترية بكسر ← الكسور مسموحة
+                    'quantityType' => in_array($unit, ['كيلو', 'لتر']) ? 'weight' : (preg_match('/قطع|علب|كرتون|شيكار|كيس|زجاج|باكت/u', $unit) && floor($remainingQty) == $remainingQty ? 'piece' : 'decimal'),
                     'purchasedQty' => $purchasedQty,
                     'returnedQty' => $returnedQty,
                     'remainingQty' => $remainingQty,
@@ -495,25 +476,13 @@ class PurchaseController extends Controller
             }
         }
 
-        foreach (DB::table('suppliers')->whereNull('deleted_at')->orderBy('id')->get() as $s) {
-            $sid = (string) $s->id;
-            if (isset($suppliersMap[$sid])) continue;
-            $suppliersMap[$sid] = [
-                'id' => $sid,
-                'code' => $s->code ?: str_pad($sid, 3, '0', STR_PAD_LEFT),
-                'name' => $s->company ?: $s->contact,
-                'phone' => $s->phone ?: '-',
-                'balance' => ($s->balance_type === 'debit' ? -1 : 1) * (float) $s->balance,
-                'isCash' => false,
-            ];
-        }
-
         $nextNumber = Sequence::peek('purchase_return');
 
         return [
             'initialSuppliersList' => array_values($suppliersMap),
             'initialSupplierProductsCatalog' => $supplierProductsCatalog,
             'initialNextReturnNumber' => $nextNumber,
+            'places' => Safe::options(),
         ];
     }
 
@@ -529,21 +498,27 @@ class PurchaseController extends Controller
             'items' => 'required|array|min:1',
             'items.*.purchaseInvoiceId' => 'required',
             'items.*.purchaseItemId' => 'required',
-            'items.*.quantity' => 'required|numeric|gt:0',
+            'items.*.quantity' => 'required|numeric|gte:0.001',
             'items.*.cost' => 'required|numeric|min:0',
             'items.*.reason' => 'nullable|string',
             'items.*.notes' => 'nullable|string',
         ]);
 
-        return DB::transaction(function () use ($data) {
-            $isCashSupplier = ($data['supplierId'] === 'cash-supplier' || !is_numeric($data['supplierId']));
-            $supplierModel = !$isCashSupplier ? Supplier::lockForUpdate()->find($data['supplierId']) : null;
-            $supplierName = $supplierModel ? $supplierModel->company : ($data['supplier'] ?: 'مورد نقدي عام');
+        $place = Safe::check($data['safe'] ?? 'drawer');
+        if ($data['settlementType'] === 'cash' && !$place) {
+            return response()->json(['message' => 'اختار المكان اللي الفلوس هتدخل فيه (الدرج أو خزنة).'], 422);
+        }
+
+        return DB::transaction(function () use ($data, $place) {
+            $supplierModel = Supplier::withTrashed()->lockForUpdate()->find(Supplier::resolveId($data['supplierId']));
+            $isCashSupplier = (bool) $supplierModel->is_system;
+            $supplierName = $supplierModel->company ?: $supplierModel->contact;
 
             $preparedLines = [];
             $totalReturnVal = 0;
             $invoiceCodes = [];
             $firstInvoiceId = null;
+            $taken = [];
 
             foreach ($data['items'] as $reqItem) {
                 /** @var PurchaseInvoiceItem|null $pItem */
@@ -552,8 +527,10 @@ class PurchaseController extends Controller
                     return response()->json(['message' => 'أحد الأصناف المختارة غير موجود في فاتورة الشراء الأصلية.'], 422);
                 }
 
-                $available = max(0, round((float) $pItem->quantity - (float) $pItem->returned_qty, 3));
-                $qty = (float) $reqItem['quantity'];
+                // نفس الصنف ممكن ييجي في أكتر من سطر (بسعرين مختلفين) ← المتاح بيقل باللي اتطلب في السطور اللي قبله
+                $available = max(0, round((float) $pItem->quantity - (float) $pItem->returned_qty - ($taken[$pItem->id] ?? 0), 3));
+                $qty = round((float) $reqItem['quantity'], 3);
+                $taken[$pItem->id] = ($taken[$pItem->id] ?? 0) + $qty;
 
                 if ($qty > ($available + 0.0001)) {
                     return response()->json([
@@ -598,13 +575,13 @@ class PurchaseController extends Controller
                 'purchase_invoice_id' => $firstInvoiceId,
                 'invoice_code' => implode('، ', $uniqueInvoiceCodes),
                 'return_date' => now()->toDateString(),
-                'supplier_id' => $supplierModel ? $supplierModel->id : null,
+                'supplier_id' => $supplierModel->id,
                 'supplier_name' => $supplierName,
                 'item_count' => count($preparedLines),
                 'total' => $totalReturnVal,
                 'cash_refund' => $cashRefund,
                 'account_deduction' => $accountDeduction,
-                'source' => $data['safe'] ?? 'main_safe',
+                'source' => $cashRefund > 0 ? ($place ?: 'drawer') : 'account',
                 'notes' => $combinedNotes,
                 'user_name' => PosAuth::name(),
                 'is_synced' => false,
@@ -637,7 +614,8 @@ class PurchaseController extends Controller
             }
 
             // خصم قيمة المرتجع من حساب المورد إذا كانت التسوية آجلة (خصم من حسابه)
-            Balance::supplier($supplierModel?->id, -$accountDeduction);
+            Balance::supplier($supplierModel->id, -$accountDeduction);
+            Safe::move($purchaseReturn->source, $cashRefund, "مرتجع مشتريات {$returnNumber} - {$supplierName}");
 
             return response()->json([
                 'status' => 'success',
@@ -647,53 +625,6 @@ class PurchaseController extends Controller
                 'bootstrap' => $this->buildSupplierReturnBootstrap(),
             ]);
         });
-    }
-
-    // 11. جلب قائمة سجل مرتجعات الموردين وحذف مرتجع مورد
-    public function getSupplierReturnsLogApi()
-    {
-        return response()->json([
-            'status' => 'success',
-            'returns' => $this->getFormattedSupplierReturns(),
-        ]);
-    }
-
-    private function getFormattedSupplierReturns(): array
-    {
-        return PurchaseReturn::withTrashed()
-            ->with('items')
-            ->orderByDesc('id')
-            ->get()
-            ->map(function (PurchaseReturn $ret) {
-                $codes = array_values(array_filter(array_map('trim', explode('،', (string) $ret->invoice_code))));
-                return [
-                    'id' => (string) $ret->id,
-                    'code' => $ret->id,
-                    'paperNumber' => $ret->return_number,
-                    'date' => $ret->return_date ? $ret->return_date->format('Y-m-d') : now()->format('Y-m-d'),
-                    'createdAt' => $ret->created_at ? $ret->created_at->toIso8601String() : now()->toIso8601String(),
-                    'supplierId' => $ret->supplier_id ? (string) $ret->supplier_id : 'cash-supplier',
-                    'supplier' => $ret->supplier_name ?: 'مورد نقدي عام',
-                    'purchaseInvoiceCodes' => $codes,
-                    'total' => (float) $ret->total,
-                    'settlementType' => (float) $ret->cash_refund > 0 ? 'cash' : 'credit',
-                    'safe' => $ret->source === 'cashier_drawer' ? 'درج الكاشير' : ($ret->source === 'main_safe' ? 'الخزينة الرئيسية' : $ret->source),
-                    'notes' => $ret->notes ?? '',
-                    'user' => $ret->user_name ?: 'مدير الفرع',
-                    'shift' => $ret->created_at && $ret->created_at->hour < 16 ? 'الوردية الصباحية' : 'الوردية المسائية',
-                    'deleted' => $ret->trashed(),
-                    'items' => $ret->items->map(fn (PurchaseReturnItem $ri) => [
-                        'productId' => (string) $ri->item_id,
-                        'productName' => $ri->name,
-                        'category' => '',
-                        'barcode' => $ri->barcode ?? '',
-                        'quantity' => (float) $ri->quantity,
-                        'cost' => (float) $ri->cost,
-                        'reason' => $ret->notes ?? '',
-                        'notes' => '',
-                    ])->values()->all(),
-                ];
-            })->values()->all();
     }
 
     public function deleteSupplierReturn($id)
@@ -731,6 +662,7 @@ class PurchaseController extends Controller
 
             // إعادة المبلغ لحساب المورد إذا كان قد خُصم من حسابه
             Balance::supplier($ret->supplier_id, (float) $ret->account_deduction);
+            Safe::move($ret->source, -(float) $ret->cash_refund, "حذف مرتجع مشتريات {$ret->return_number}");
 
             $ret->update(['is_synced' => false]);
             $ret->delete();

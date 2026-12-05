@@ -52,10 +52,22 @@
     #nsInvoiceViewer .iv-print:disabled { opacity: .7; }
     #nsInvoiceViewer .iv-print.is-done { background: #0d7a36; }
     #nsInvoiceViewer .iv-print kbd { background: rgba(255,255,255,.2); color: #fff; border-radius: 4px; padding: 1px 7px; font-size: 12px; font-family: Arial, sans-serif; box-shadow: none; }
+    #nsInvoiceViewer [hidden] { display: none !important; }
+    #nsInvoiceViewer .iv-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 70px minmax(0, 1fr); gap: 8px; }
+    #nsInvoiceViewer .iv-half { display: flex; flex-direction: column; min-height: 0; gap: 6px; }
+    #nsInvoiceViewer .iv-half-h { display: flex; justify-content: space-between; align-items: center; background: #fff; border: 1px solid var(--iv-border); border-radius: 8px; padding: 6px 10px; font-weight: 800; color: #475569; font-size: 13px; }
+    #nsInvoiceViewer .iv-half-h b { color: var(--iv-text); font-size: 16px; }
+    #nsInvoiceViewer .iv-half.is-after .iv-half-h { border-color: #c7d2fe; background: #eef2ff; color: #3730a3; } #nsInvoiceViewer .iv-half.is-after .iv-half-h b { color: #3730a3; }
+    #nsInvoiceViewer .iv-arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #b45309; font-weight: 800; font-size: 12px; text-align: center; }
+    #nsInvoiceViewer .iv-arrow i { font-size: 26px; }
+    #nsInvoiceViewer tr.iv-hit td { background: #fff7ed !important; }
+    #nsInvoiceViewer tr.iv-gone td { background: #fef2f2 !important; color: #94a3b8; text-decoration: line-through; }
+    #nsInvoiceViewer .iv-retq { display: inline-block; margin-inline-start: 6px; padding: 0 6px; border-radius: 4px; background: #fed7aa; color: #9a3412; font-size: 11px; font-weight: 800; text-decoration: none; }
     #nsInvoiceViewer .en-digit { font-family: 'Segoe UI', Arial, sans-serif !important; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
     @media (max-width: 900px) {
         #nsInvoiceViewer .iv-body { grid-template-columns: 1fr; overflow: auto; }
         #nsInvoiceViewer .iv-cards { grid-template-columns: 1fr 1fr; }
+        #nsInvoiceViewer .iv-split { grid-template-columns: 1fr; } #nsInvoiceViewer .iv-arrow { flex-direction: row; } #nsInvoiceViewer .iv-arrow i { transform: rotate(-90deg); }
         #nsInvoiceViewer .modal-content { height: auto; }
     }
 </style>
@@ -73,11 +85,19 @@
                 <div class="iv-main">
                     <div class="iv-cards" id="ivCards"></div>
                     <div id="ivNote"></div>
-                    <div class="iv-table-wrap">
+                    <div class="iv-table-wrap" id="ivSingle">
                         <table>
                             <thead><tr><th width="40">م</th><th>الصنف</th><th>التصنيف</th><th>الباركود</th><th width="80">الكمية</th><th width="80">المرتجع</th><th width="95">السعر</th><th width="105">الإجمالي</th></tr></thead>
                             <tbody id="ivItems"></tbody>
                         </table>
+                    </div>
+                    {{-- عليها مرتجع: الأصلية ← بعد المرتجع --}}
+                    <div class="iv-split" id="ivSplit" hidden>
+                        <div class="iv-half"><div class="iv-half-h">الفاتورة الأصلية <b class="en-digit" id="ivBeforeTotal"></b></div>
+                            <div class="iv-table-wrap"><table><thead><tr><th>الصنف</th><th width="70">الكمية</th><th width="80">السعر</th><th width="90">الإجمالي</th></tr></thead><tbody id="ivBefore"></tbody></table></div></div>
+                        <div class="iv-arrow"><i class="fas fa-arrow-left"></i><small>مرتجع</small><b class="en-digit" id="ivRetTotal"></b></div>
+                        <div class="iv-half is-after"><div class="iv-half-h">بعد المرتجع <b class="en-digit" id="ivAfterTotal"></b></div>
+                            <div class="iv-table-wrap"><table><thead><tr><th>الصنف</th><th width="70">الباقي</th><th width="80">السعر</th><th width="90">الإجمالي</th></tr></thead><tbody id="ivAfter"></tbody></table></div></div>
                     </div>
                 </div>
                 <aside class="iv-side" id="ivSummary"></aside>

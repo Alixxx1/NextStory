@@ -23,7 +23,9 @@ class AdminAuthController extends Controller
         return [
             'pos.sales'               => 'فتح شاشة البيع وإضافة فواتير المبيعات (POS)',
             'pos.discount'            => 'منح خصم على الفاتورة في الكاشير',
+            'pos.credit'              => 'البيع آجل على حساب العميل (من غيرها يطلب باسورد مدير)',
             'pos.edit_price'          => 'تعديل سعر بيع صنف داخل الفاتورة',
+            'pos.cost'                => 'رؤية سعر الشراء والتكلفة في شاشة البيع والأرشيف',
             'pos.delete_item'         => 'حذف صنف من الفاتورة أو حذف فاتورة معلقة',
             'pos.returns'             => 'عمل مرتجع مبيعات (كلي أو جزئي)',
             'orders.archive'          => 'الدخول إلى أرشيف الطلبات ومراجعة الفواتير',
@@ -171,7 +173,7 @@ class AdminAuthController extends Controller
 
         if (DB::table('pos_users')->count() === 0) {
             $allPermsKeys = array_keys(self::allSystemPermissions());
-            $cashierDefaultPerms = ['pos.sales'];
+            $cashierDefaultPerms = ['pos.sales', 'pos.credit'];
 
             DB::table('pos_users')->insert([
                 [
@@ -342,6 +344,29 @@ class AdminAuthController extends Controller
         return null;
     }
 
+    /** غير المدير (حتى بصلاحية admin.users أو تصريح مؤقت): ما يلمسش حساب مدير ولا نفسه، ولا يدي دور مدير أو صلاحية مش عنده */
+    private function userEditError(?object $target, string $role = 'user', array $permissions = []): ?JsonResponse
+    {
+        if (!in_array($role, ['user', ...\App\Support\PosAuth::MANAGER_ROLES], true)) {
+            return response()->json(['ok' => false, 'message' => 'نوع الحساب غير صحيح.'], 422);
+        }
+        if (\App\Support\PosAuth::isManager()) {
+            return null;
+        }
+        $manager = in_array($role, \App\Support\PosAuth::MANAGER_ROLES, true) || ($target && in_array($target->role, \App\Support\PosAuth::MANAGER_ROLES, true));
+        $self = $target && (int) $target->id === (int) \App\Support\PosAuth::id();
+        $extra = collect($permissions)->reject(fn ($p) => \App\Support\PosAuth::hasPermission((string) $p))->diff(json_decode($target->permissions ?? '[]', true) ?: []);
+        return $manager || $self || $extra->isNotEmpty()
+            ? response()->json(['ok' => false, 'message' => $extra->isNotEmpty() && !$manager && !$self ? 'ما ينفعش تدّي صلاحية مش عندك، لازم المدير يدخل بحسابه.' : 'حسابات المديرين وحسابك انت بتتعدل من حساب المدير بس.'], 403)
+            : null;
+    }
+
+    /** بصمة الباسورد في الجلسة: لو اتغير الجلسات القديمة بتتقفل (DropRemovedPosUser) */
+    public static function pwStamp(string $hash): string
+    {
+        return substr(hash('sha256', $hash), 0, 16);
+    }
+
     private function requireAdminPageAccess(Request $request, string $permission): void
     {
         if (!$request->session()->has('pos_user')) {
@@ -369,6 +394,9 @@ class AdminAuthController extends Controller
 
         $username = trim((string) $request->input('username'));
         $password = trim((string) $request->input('password'));
+        if ($blocked = \App\Support\LoginGuard::blocked('pos', $username)) {
+            return response()->json(['ok' => false, 'message' => $blocked], 429);
+        }
 
         $user = DB::table('pos_users')
             ->whereNull('deleted_at')
@@ -376,6 +404,7 @@ class AdminAuthController extends Controller
             ->first();
 
         if (!$user || !Hash::check($password, $user->password)) {
+            \App\Support\LoginGuard::failed('pos', $username);
             self::logActivity(
                 $user ? $user->full_name : ($username ?: 'غير معروف'),
                 'تسجيل دخول',
@@ -391,6 +420,12 @@ class AdminAuthController extends Controller
             ], 422);
         }
 
+        if (!$user->is_active) { // القايمة بتخفي الموقوف بس، والطلب المباشر كان بيعدّي
+            self::logActivity($user->full_name, 'تسجيل دخول', 'فشلت', 'محاولة دخول بحساب موقوف', 'الحساب موقوف', $user->id);
+            return response()->json(['ok' => false, 'message' => 'الحساب موقوف، كلّم المدير.'], 403);
+        }
+
+        \App\Support\LoginGuard::passed('pos', $username);
         $permissions = json_decode($user->permissions ?? '[]', true) ?: [];
         if (in_array($user->role, ['system_admin', 'branch_admin'])) {
             $permissions = array_keys(self::allSystemPermissions());
@@ -425,6 +460,7 @@ class AdminAuthController extends Controller
             'permissions' => $permissions,
             'shift_id'    => $openShift ? $openShift->id : 1,
             'shift_no'    => $openShift ? $openShift->shift_no : null,
+            'pw'          => self::pwStamp($user->password),
         ];
 
         $request->session()->forget(['pos_temp_authorized_permissions', 'pos_temp_authorized_by']);
@@ -432,10 +468,11 @@ class AdminAuthController extends Controller
         $request->session()->put('pos_user', $sessionData);
 
         self::logActivity($user->full_name, 'تسجيل دخول', 'نجحت', 'تسجيل دخول للبرنامج وفتح شاشة المبيعات', '', $user->id);
+        \App\Support\License::nudge();
 
         return response()->json([
             'ok'       => true,
-            'redirect' => '/pos/archive',
+            'redirect' => '/pos/sales',
             'user'     => $sessionData,
         ]);
     }
@@ -487,7 +524,7 @@ class AdminAuthController extends Controller
 
         if (!$authorizedManager) {
             self::logActivity($currentUser['full_name'], 'تصريح عملية', 'فشلت', $actionName, 'فشل إدخال كلمة مرور المدير', $currentUser['id']);
-            return response()->json(['ok' => false, 'message' => 'كلمة مرور المدير غير صحيحة!'], 422);
+            return response()->json(['ok' => false, 'message' => 'باسورد المدير غلط'], 422);
         }
 
         $permission = trim((string) $request->input('permission', ''));
@@ -511,8 +548,43 @@ class AdminAuthController extends Controller
         ]);
     }
 
+    /** قفل الوردية المفتوحة (من الجهاز بباسورد المدير، أو من موقع التاجر عن طريق RemoteOrders). بيرجّع الوردية اللي اتقفلت والمتوقع في الدرج */
+    public static function closeOpenShift(?int $byId, string $byName, ?float $drawerCash, string $notes = '', string $device = ''): ?array
+    {
+        $now = Carbon::now('Africa/Cairo');
+        $openShift = DB::table('pos_shifts')->where('status', 'open')->orderBy('id', 'desc')->first();
+
+        if (!$openShift) return null;
+        $startedAt = Carbon::parse($openShift->started_at);
+        $diffMinutes = max(1, $startedAt->diffInMinutes($now));
+        $hours = floor($diffMinutes / 60);
+        $mins  = $diffMinutes % 60;
+        $durationLabel = ($hours > 0 ? "{$hours} ساعة و " : '') . "{$mins} دقيقة";
+
+        $expectedDrawer = \App\Support\Drawer::expected($openShift);
+        $drawerCash ??= $expectedDrawer;
+
+        DB::table('pos_shifts')->where('id', $openShift->id)->update([
+            'status'               => 'closed',
+            'ended_at'             => $now,
+            'ended_time_label'     => $now->format('Y/m/d - h:iA'),
+            'duration_label'       => $durationLabel,
+            'ended_by_id'          => $byId,
+            'ended_by_name'        => $byName,
+            'end_device'           => $device ?: strtoupper(gethostname() ?: 'DESKTOP-0BV4S0U'),
+            'expected_drawer_cash' => $expectedDrawer,
+            'counted_drawer_cash'  => $drawerCash,
+            'cash_difference'      => round($drawerCash - $expectedDrawer, 3),
+            'report_sent'          => 1,
+            'notes'                => $notes,
+            'updated_at'           => $now,
+        ]);
+        return ['id' => $openShift->id, 'no' => $openShift->shift_no, 'expected' => $expectedDrawer, 'counted' => $drawerCash];
+    }
+
     public function closeShiftAndSwitch(Request $request)
     {
+        \App\Support\License::nudge();
         $this->ensureSeeded();
 
         $currentUser = $request->session()->get('pos_user');
@@ -526,6 +598,7 @@ class AdminAuthController extends Controller
 
         $managers = DB::table('pos_users')
             ->whereNull('deleted_at')
+            ->where('is_active', 1)
             ->whereIn('role', ['system_admin', 'branch_admin'])
             ->get();
 
@@ -539,37 +612,10 @@ class AdminAuthController extends Controller
 
         if (!$authorizedManager) {
             self::logActivity($currentUser['full_name'], 'صلاحية تغيير الوردية', 'فشلت', 'محاولة تقفيل الوردية بكلمة مرور خاطئة', '', $currentUser['id']);
-            return response()->json(['ok' => false, 'message' => 'كلمة مرور المدير غير صحيحة لتقفيل الوردية!'], 422);
+            return response()->json(['ok' => false, 'message' => 'باسورد المدير غلط'], 422);
         }
 
-        $now = Carbon::now('Africa/Cairo');
-        $openShift = DB::table('pos_shifts')->where('status', 'open')->orderBy('id', 'desc')->first();
-
-        if ($openShift) {
-            $startedAt = Carbon::parse($openShift->started_at);
-            $diffMinutes = max(1, $startedAt->diffInMinutes($now));
-            $hours = floor($diffMinutes / 60);
-            $mins  = $diffMinutes % 60;
-            $durationLabel = ($hours > 0 ? "{$hours} ساعة و " : '') . "{$mins} دقيقة";
-
-            $expectedDrawer = \App\Support\Drawer::expected($openShift);
-
-            DB::table('pos_shifts')->where('id', $openShift->id)->update([
-                'status'               => 'closed',
-                'ended_at'             => $now,
-                'ended_time_label'     => $now->format('Y/m/d - h:iA'),
-                'duration_label'       => $durationLabel,
-                'ended_by_id'          => $authorizedManager->id,
-                'ended_by_name'        => $currentUser['full_name'],
-                'end_device'           => strtoupper(gethostname() ?: 'DESKTOP-0BV4S0U'),
-                'expected_drawer_cash' => $expectedDrawer,
-                'counted_drawer_cash'  => $drawerCash,
-                'cash_difference'      => round($drawerCash - $expectedDrawer, 3),
-                'report_sent'          => 1,
-                'notes'                => $notes,
-                'updated_at'           => $now,
-            ]);
-        }
+        self::closeOpenShift($authorizedManager->id, $currentUser['full_name'], $drawerCash, $notes);
 
         self::logActivity($currentUser['full_name'], 'إغلاق الوردية', 'نجحت', 'تقفيل الوردية وجرد النقدية بالدرج: ' . number_format($drawerCash, 2) . ' ج.م', "تصريح: {$authorizedManager->full_name}", $currentUser['id']);
 
@@ -641,6 +687,15 @@ class AdminAuthController extends Controller
             return response()->json(['ok' => false, 'message' => 'اسم المستخدم مسجل مسبقاً!'], 422);
         }
 
+        $targetUser = $id ? DB::table('pos_users')->where('id', $id)->first() : null;
+        if ($error = $this->userEditError($targetUser, (string) $role, (array) $permissions)) {
+            return $error;
+        }
+        if (!$id && $password === '') {
+            return response()->json(['ok' => false, 'message' => 'اكتب كلمة مرور للمستخدم الجديد.'], 422);
+        }
+        $permissions = array_values(array_intersect((array) $permissions, array_keys(self::allSystemPermissions())));
+
         $roleLabel = in_array($role, ['system_admin', 'branch_admin']) ? 'مدير' : 'مستخدم';
         if (in_array($role, ['system_admin', 'branch_admin'])) {
             $permissions = array_keys(self::allSystemPermissions());
@@ -661,16 +716,11 @@ class AdminAuthController extends Controller
         }
 
         if ($id) {
-            $targetUser = DB::table('pos_users')->where('id', $id)->first();
             if (!$targetUser) {
                 return response()->json(['ok' => false, 'message' => 'المستخدم غير موجود'], 404);
             }
             DB::table('pos_users')->where('id', $id)->update($data);
         } else {
-            if ($password === '') {
-                $data['password']   = Hash::make('123');
-                $data['plain_hint'] = null;
-            }
             $data['uuid']       = (string) Str::uuid();
             $data['created_at'] = now();
             $id = DB::table('pos_users')->insertGetId($data);
@@ -682,6 +732,9 @@ class AdminAuthController extends Controller
             $posUser['role']        = $role;
             $posUser['role_label']  = $roleLabel;
             $posUser['permissions'] = $permissions;
+            if (isset($data['password'])) {
+                $posUser['pw'] = self::pwStamp($data['password']);
+            }
             $request->session()->put('pos_user', $posUser);
         }
 
@@ -713,14 +766,21 @@ class AdminAuthController extends Controller
         if (!$user) {
             return response()->json(['ok' => false, 'message' => 'المستخدم غير موجود'], 404);
         }
+        if ($error = $this->userEditError($user)) {
+            return $error;
+        }
 
         DB::table('pos_users')->where('id', $id)->update([
-            'password'   => Hash::make($password),
+            'password'   => $hash = Hash::make($password),
             'plain_hint' => null,
             'updated_at' => now(),
         ]);
 
         $posUser = $request->session()->get('pos_user', []);
+        if ((int) ($posUser['id'] ?? 0) === (int) $id) { // اللي غيّر باسورده بنفسه يفضل داخل، وباقي جلساته بتتقفل
+            $posUser['pw'] = self::pwStamp($hash);
+            $request->session()->put('pos_user', $posUser);
+        }
         self::logActivity(
             $posUser['full_name'] ?? 'مدير النظام',
             'إدارة المستخدمين',
@@ -747,6 +807,12 @@ class AdminAuthController extends Controller
 
         if ($user->username === 'admin' && is_null($user->deleted_at)) {
             return response()->json(['ok' => false, 'message' => 'لا يمكن حذف حساب مدير النظام الرئيسي (admin)!'], 422);
+        }
+        if ((int) $user->id === (int) \App\Support\PosAuth::id()) {
+            return response()->json(['ok' => false, 'message' => 'ما ينفعش تحذف الحساب اللي انت داخل بيه.'], 422);
+        }
+        if ($error = $this->userEditError($user)) {
+            return $error;
         }
 
         DB::table('pos_users')->where('id', $id)->update([
@@ -906,8 +972,11 @@ class AdminAuthController extends Controller
             ? (float) DB::table('customer_transactions')->whereNull('deleted_at')->where('type', 'refund')->sum('amount')
             : 0;
 
+        // المشتريات ومرتجعاتها وسندات الموردين اللي من الدرج بس (الخزنة/البنك ليهم رصيدهم)
         $purchasesCash = Schema::hasTable('purchase_invoices')
-            ? (float) DB::table('purchase_invoices')->whereNull('deleted_at')->sum('paid')
+            ? (float) DB::table('purchase_invoices')->whereNull('deleted_at')->where('source', 'drawer')->sum('paid')
+                - (float) DB::table('purchase_returns')->whereNull('deleted_at')->where('source', 'drawer')->sum('cash_refund')
+                + (float) DB::table('supplier_transactions')->whereNull('deleted_at')->where('source', 'drawer')->selectRaw("SUM(CASE WHEN type = 'payment' THEN amount WHEN type IN ('collection','refund') THEN -amount ELSE 0 END) s")->value('s')
             : 0;
 
         $expensesCash = Schema::hasTable('expenses')
@@ -1063,6 +1132,7 @@ class AdminAuthController extends Controller
     // =========================================================================
     public function downloadEncryptedBackup(Request $request)
     {
+        \App\Support\License::nudge();
         if ($error = $this->adminAccessError($request, 'settings.manage')) {
             return $error;
         }
@@ -1081,6 +1151,14 @@ class AdminAuthController extends Controller
             Log::error('Database backup creation failed.', ['exception' => $e]);
             return response()->json(['ok' => false, 'message' => 'تعذر إنشاء النسخة الاحتياطية. راجع سجل النظام.'], 500);
         }
+    }
+
+    /** نسخة احتياطية على الجهاز بس (قبل التحديث) ← اسم الملف */
+    public function makeLocalBackup(): string
+    {
+        $name = 'NextStore_BeforeUpdate_' . now()->format('Y_m_d_His') . '.nsbak';
+        $this->keepLocalBackupCopy($name, $this->buildEncryptedBackup());
+        return $name;
     }
 
     /** يحفظ نسخة في storage/app/backups ويحتفظ بآخر 20 نسخة بس */
@@ -1471,6 +1549,14 @@ class AdminAuthController extends Controller
         if ($error = $this->adminAccessError($request, 'settings.manage')) {
             return $error;
         }
+        // باسورد مدير مرتين (نفس الباسورد) + mode=full يمسح كمان الأصناف والعملاء والموردين وكل الداتا (البرنامج يرجع جديد، المستخدمين والإعدادات بس)
+        $pass = (string) $request->input('password');
+        $mgr = $pass !== '' && $pass === (string) $request->input('password2') ? DB::table('pos_users')->whereNull('deleted_at')->where('is_active', 1)
+            ->whereIn('role', ['system_admin', 'branch_admin'])->get()->first(fn ($m) => Hash::check($pass, $m->password)) : null;
+        if (!$mgr) {
+            return response()->json(['ok' => false, 'message' => $pass !== (string) $request->input('password2') ? 'الباسوردين مش زي بعض' : 'باسورد المدير غلط'], 422);
+        }
+        $full = $request->input('mode') === 'full';
 
         $this->ensureSeeded();
         $posUser = $request->session()->get('pos_user', []);
@@ -1481,7 +1567,7 @@ class AdminAuthController extends Controller
             Schema::disableForeignKeyConstraints();
             $constraintsDisabled = true;
 
-            $newShiftId = DB::transaction(function () use ($posUser, $now) {
+            $newShiftId = DB::transaction(function () use ($posUser, $now, $full) {
                 $transactionalTables = [
                     'delivery_run_items',
                     'delivery_runs',
@@ -1526,6 +1612,14 @@ class AdminAuthController extends Controller
                     DB::table('sequences')->where('key', '!=', 'clock_last_seen')->delete();
                 }
 
+                if ($full) {
+                    array_push($transactionalTables, 'items', 'categories', 'customers', 'delivery_zones', 'delivery_riders', 'offers', 'offer_items', 'coupons', 'coupon_batches',
+                        'employees', 'cash_handovers', 'shift_custody', 'cash_counts', 'cart_audits', 'security_alerts', 'whatsapp_messages', 'remote_vouchers', 'remote_orders', 'remote_counts',
+                        'idempotency_keys', 'user_activity_logs');
+                }
+                if ($full && Schema::hasTable('suppliers')) { // المورد النقدي الثابت بيفضل
+                    DB::table('suppliers')->when(Schema::hasColumn('suppliers', 'is_system'), fn ($q) => $q->where('is_system', false))->delete();
+                }
                 foreach ($transactionalTables as $table) {
                     if (Schema::hasTable($table)) {
                         DB::table($table)->delete();

@@ -51,6 +51,12 @@ class PosAuth
         return self::isManager() || in_array('*', $p, true) || in_array($permission, $p, true);
     }
 
+    /** يشوف سعر الشراء/التكلفة؟ المدير، أو صلاحية pos.cost، أو صلاحية شغلها أصلاً على التكلفة (المخزن/المشتريات/الأرباح) */
+    public static function seesCost(): bool
+    {
+        return collect(['pos.cost', 'inventory.items', 'purchases.manage', 'reports.comprehensive', 'orders.delete'])->contains(fn ($p) => self::hasPermission($p));
+    }
+
     /** صلاحية دائمة أو تصريح مدير مؤقت ساري */
     public static function can(string $permission): bool
     {

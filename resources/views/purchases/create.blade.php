@@ -8,38 +8,57 @@
     <link rel="stylesheet" href="/vendor/bootstrap/bootstrap.rtl.min.css">
     <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="/vendor/sweetalert2/sweetalert2.min.css">
+    <link rel="stylesheet" href="/css/nextstore-erp.css">
     <style>
         body { height: 100vh; margin: 0; display: flex; flex-direction: column; overflow: hidden; background: #eef2f5; font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; }
-        .en { font-family: Arial, sans-serif; direction: ltr; unicode-bidi: plaintext; }
+        .en { direction: ltr; unicode-bidi: plaintext; }
         .bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: #fff; border: 1px solid #d5dde6; border-radius: 10px; margin: 10px 12px 0; padding: 8px 14px; }
-        .bar h5 { margin: 0; font-weight: 800; color: #17283d; }
-        .bar label { font-size: 12px; font-weight: 700; color: #64748b; margin: 0 0 2px; display: block; }
-        .bar .form-control, .bar .form-select { height: 34px; font-weight: 700; }
+        .bar h5 { margin: 0; font-weight: 600; color: #17283d; }
+        .bar label { font-size: 12px; font-weight: 500; color: #64748b; margin: 0 0 2px; display: block; }
+        .bar .form-control, .bar .form-select { height: 34px; font-weight: 500; }
         .sup-box { flex: 1; min-width: 260px; display: flex; align-items: center; gap: 10px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 5px 12px; cursor: pointer; background: #f8fafc; }
         .sup-box.ok { background: #ecfdf3; border-color: #86d6a5; }
+        .sup-box .pick { border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 3px 10px; font-weight: 600; font-size: 13px; color: #1e293b; }
+        .sup-box .bal { font-weight: 600; font-size: 13px; }
+        .side .row-s.sep { border-top: 1px solid #e2e8f0; padding-top: 8px; }
+        kbd { background: #fff; color: #334155; border: 1px solid #cbd5e1; padding: 0 5px; }
         .work { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 300px; gap: 10px; padding: 10px 12px; }
         .card-box { background: #fff; border: 1px solid #d5dde6; border-radius: 10px; display: flex; flex-direction: column; min-height: 0; }
         .search-wrap { position: relative; padding: 10px; border-bottom: 1px solid #e2e8f0; }
-        .results { position: absolute; z-index: 20; inset-inline: 10px; top: 56px; max-height: 320px; overflow-y: auto; background: #fff; border: 1px solid #94a3b8; border-radius: 8px; display: none; }
-        .results div { padding: 7px 12px; cursor: pointer; display: flex; justify-content: space-between; border-bottom: 1px solid #f1f5f9; font-weight: 700; }
-        .results div.on, .results div:hover { background: #dcfce7; }
+        .results { position: absolute; z-index: 20; inset-inline: 10px; top: 56px; max-height: 360px; overflow-y: auto; background: #fff; border: 1px solid #94a3b8; border-radius: 8px; display: none; box-shadow: 0 8px 20px rgba(15,23,42,.12); }
+        /* نتايج البحث جدول: كل معلومة في عمودها من غير ما حاجة تدخل على حاجة */
+        .gt { display: grid; align-items: center; column-gap: 10px; padding: 7px 12px; border-bottom: 1px solid #eef2f6; font-weight: 500; font-size: 13.5px; }
+        .gt > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .gt > .n { direction: ltr; text-align: center; }
+        .gt.hd { position: sticky; top: 0; z-index: 1; background: #e9edf2; color: #475569; font-size: 12px; font-weight: 600; padding: 6px 12px; }
+        .gt.hd > span { text-align: center; } .gt.hd > span:first-child, .gt.hd > .s { text-align: start; }
+        [data-i].gt { cursor: pointer; } [data-i].gt.on, [data-i].gt:hover { background: #dcfce7; }
+        .results .gt { grid-template-columns: minmax(150px, 1fr) 130px 70px 90px 90px; }
+        #supList .gt { grid-template-columns: 64px minmax(140px, 1fr) 130px 130px; }
+        .gt .d { color: #dc2626; } .gt .c { color: #119744; } .gt .z { color: #94a3b8; } /* أحمر = عليك فلوس له، أخضر = ليك فلوس عنده */
+        .gt .hint { display: inline-block; margin-inline-start: 5px; padding: 0 5px; border-radius: 4px; font: 700 10.5px Cairo, sans-serif; background: currentColor; }
+        .gt .d .hint { background: #fee2e2; color: #b91c1c; } .gt .c .hint { background: #dcfce7; color: #0d7a36; }
+        .gt .neg { color: #dc2626; }
         .tbl-wrap { flex: 1; overflow: auto; }
         table { width: 100%; }
         thead th { position: sticky; top: 0; background: #e9edf2; color: #334155; font-size: 13px; padding: 8px; text-align: center; border-bottom: 1px solid #cbd5e1; z-index: 2; }
         tbody td { padding: 5px 6px; text-align: center; border-bottom: 1px solid #e2e8f0; font-size: 14px; font-weight: 600; }
-        tbody td input { height: 32px; text-align: center; font-weight: 700; font-family: Arial, sans-serif; }
+        tbody td input { height: 32px; text-align: center; font-weight: 500; }
         .side { padding: 12px; gap: 8px; display: flex; flex-direction: column; overflow-y: auto; }
-        .side .row-s { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
-        .side .row-s input, .side .row-s select { width: 130px; height: 32px; font-weight: 700; }
-        .total { background: #17283d; color: #fff; border-radius: 8px; padding: 8px 12px; font-size: 20px; font-weight: 800; display: flex; justify-content: space-between; }
-        .btn-save { height: 44px; font-weight: 800; font-size: 16px; }
+        .side .row-s { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; }
+        .side .row-s input, .side .row-s select { width: 150px; height: 32px; font-weight: 500; text-align: center; text-align-last: center; padding: 2px 8px; }
+        .side .row-s .disc { display: flex; width: 150px; } .side .row-s .disc input { width: auto; flex: 1; min-width: 0; border-radius: 0 6px 6px 0; } .side .row-s .disc select { width: 52px; padding: 2px; border-radius: 6px 0 0 6px; border-inline-start: 0; }
+        tbody tr.done td { background: #f3fbf6; } tbody tr.done td:first-child { color: #119744; }
+        .total { background: #17283d; color: #fff; border-radius: 8px; padding: 8px 12px; font-size: 20px; font-weight: 600; display: flex; justify-content: space-between; }
+        .btn-save { height: 44px; font-weight: 600; font-size: 16px; }
         .hint { font-size: 12px; color: #64748b; padding: 0 14px 8px; }
         #supOverlay { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: none; align-items: center; justify-content: center; z-index: 50; }
-        #supOverlay .box { width: min(560px, 94vw); background: #fff; border-radius: 10px; overflow: hidden; }
+        #supOverlay .box { width: min(680px, 94vw); background: #fff; border-radius: 10px; overflow: hidden; }
         #supList { max-height: 340px; overflow-y: auto; }
-        #supList div { padding: 8px 14px; cursor: pointer; border-bottom: 1px solid #f1f5f9; font-weight: 700; display: flex; justify-content: space-between; }
-        #supList div.on, #supList div:hover { background: #dcfce7; }
+        #supList .empty { padding: 14px; text-align: center; color: #64748b; font-weight: 500; }
     </style>
+    <link href="/vendor/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
 
@@ -48,16 +67,16 @@
     <div><label>رقم الفاتورة</label><span class="en fw-bold text-danger" id="codeLbl">#{{ $initialNextCode }}</span></div>
     <div><label>رقم فاتورة المورد (أرقام فقط)</label><input class="form-control en" id="paperNo" inputmode="numeric" maxlength="20" style="width:150px"></div>
     <div><label>التاريخ</label><input type="date" class="form-control en" id="invDate" style="width:150px"></div>
-    <div class="sup-box" id="supBox" title="F2"><i class="fas fa-truck-field text-warning fs-5"></i>
+    <div class="sup-box" id="supBox" title="F2"><i class="fas fa-truck-field text-secondary fs-5"></i>
         <div class="flex-grow-1"><small class="text-muted d-block fw-bold" style="font-size:11px">المورد (اضغط F2)</small><b id="supName">اختر المورد...</b></div>
-        <span class="btn btn-sm btn-warning fw-bold">اختيار (F2)</span></div>
+        <span class="bal" id="supBal"></span><span class="pick">اختيار (F2)</span></div>
     <button class="btn btn-light border fw-bold ms-auto" id="btnExit"><i class="fas fa-sign-out-alt me-1"></i> خروج (Esc)</button>
 </div>
 
 <div class="work">
     <div class="card-box">
         <div class="search-wrap">
-            <input class="form-control form-control-lg fw-bold" id="itemSearch" placeholder="ابحث بالاسم أو الباركود في كل أصناف المخزن (F3)..." autocomplete="off">
+            <div class="d-flex gap-2"><input class="form-control form-control-lg fw-bold" id="itemSearch" placeholder="ابحث بالاسم أو الباركود في كل أصناف المخزن (F3)..." autocomplete="off"><button type="button" class="btn btn-outline-success fw-bold text-nowrap" id="btnNewItem" title="F4"><i class="fas fa-plus me-1"></i> صنف جديد (F4)</button></div>
             <div class="results" id="results"></div>
         </div>
         <div class="tbl-wrap"><table>
@@ -70,26 +89,28 @@
     <div class="card-box side">
         <div class="row-s"><span>الأصناف</span><b class="en" id="sCount">0</b></div>
         <div class="row-s"><span>الإجمالي قبل الخصم</span><b class="en" id="sSub">0.00</b></div>
-        <div class="row-s"><span>خصم على الفاتورة</span><input class="form-control en" id="invDisc" value="0" inputmode="decimal"></div>
+        <div class="row-s"><span>خصم على الفاتورة</span><div class="disc"><input class="form-control en" id="invDisc" value="0" inputmode="decimal"><select class="form-select" id="discMode" title="مبلغ أو نسبة"><option value="amount">ج</option><option value="pct">%</option></select></div></div>
         <div class="row-s"><span>مصاريف إضافية</span><input class="form-control en" id="invExtra" value="0" inputmode="decimal"></div>
         <div class="total"><span>الصافي</span><span class="en" id="sTotal">0.00</span></div>
-        <div class="row-s"><span>الدفع</span><select class="form-select" id="payType"><option value="cash">نقدي</option><option value="credit">آجل</option></select></div>
+        <div class="row-s sep"><span>الدفع</span><select class="form-select" id="payType"><option value="cash">نقدي</option><option value="credit">آجل</option></select></div>
         <div class="row-s" id="paidRow" style="display:none"><span>المدفوع</span><input class="form-control en" id="paid" value="0" inputmode="decimal"></div>
         <div class="row-s"><span>طريقة الدفع</span><select class="form-select" id="payMethod"><option value="cash">كاش</option><option value="wallet">محفظة</option><option value="instapay">انستا باي</option><option value="bank-transfer">تحويل بنكي</option></select></div>
-        <div class="row-s"><span>المصدر</span><select class="form-select" id="source"><option value="drawer">درج الكاشير</option><option value="main-treasury">الخزينة الرئيسية</option></select></div>
+        <div class="row-s"><span>اتدفع من</span><select class="form-select" id="source">@foreach ($places as $p)<option value="{{ $p['value'] }}">{{ $p['label'] }}</option>@endforeach</select></div>
         <div class="row-s"><span>المتبقي على المورد</span><b class="en text-danger" id="sRemain">0.00</b></div>
         <button class="btn btn-success btn-save mt-auto" id="btnSave"><i class="fas fa-save me-1"></i> حفظ الفاتورة (F10)</button>
     </div>
 </div>
 
 <div id="supOverlay"><div class="box">
-    <div class="p-3 text-white fw-bold" style="background:#17283d"><i class="fas fa-truck me-2"></i>اختر المورد <small class="text-white-50">— مورد جديد؟ اضغط F2</small></div>
+    <div class="p-3 text-white fw-bold d-flex align-items-center" style="background:#17283d"><span><i class="fas fa-truck me-2"></i>اختر المورد <small class="text-white-50">— مورد جديد؟ اضغط F2</small></span>
+        <button type="button" id="supClose" class="ms-auto btn btn-sm text-white fw-bold" style="border:1px solid rgba(255,255,255,.35)" title="إغلاق (Esc) — تقدر تختار المورد بعدين من F2">✕ إغلاق</button></div>
     <div class="p-3"><input class="form-control form-control-lg fw-bold mb-2" id="supSearch" placeholder="ابحث باسم المورد أو التليفون أو الكود..." autocomplete="off"><div id="supList"></div></div>
 </div></div>
 
 <script src="/vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="/vendor/sweetalert2/sweetalert2.all.min.js"></script>
 <script src="/js/nextstore-supplier-add.js"></script>
+<script src="/js/nextstore-item-form.js"></script>
     <script src="/js/nextstore-search.js"></script>
     <script>
 (() => {
@@ -97,12 +118,12 @@
     const digits = v => String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
     const norm = v => digits(v).replace(/[ً-ٰٟـ]/g, '').toLowerCase().trim();
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const num = v => parseFloat(digits(v).replace(/[^\d.\-]/g, '')) || 0;
+    const num = v => window.NSNum ? NSNum.parse(v) : parseFloat(digits(v).replace(/[٫،]/g, '.').replace(/,/g, '.').replace(/[^\d.\-]/g, '')) || 0; // 1,5 و ١٫٥ = واحد ونص (كانت بتتقري 15)
     const money = v => (Math.round(v * 100) / 100).toFixed(2);
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const products = @json($initialProducts).map(p => ({ ...p, _k: norm(p.name + ' ' + p.barcode + ' ' + (p.altBarcodes || '')) }));
     const qtyOf = r => r.n * r.f, line = r => Math.max(0, qtyOf(r) * r.cost - r.disc);
-    let suppliers = @json($initialSuppliers).map(s => ({ id: s.id, code: s.code, name: s.company || s.contact, phone: s.phone }));
+    let suppliers = @json($initialSuppliers).map(s => ({ id: s.id, code: s.code, name: s.company || s.contact, phone: s.phone, isCash: s.isCash, balance: s.balance || 0 }));
     let supplier = null, rows = [], editingId = null, hits = [], hitIdx = 0, supHits = [], supIdx = 0;
     window.nsDirty = () => rows.length > 0;
     const EMPTY = '<tr><td colspan="9" class="text-muted py-5">ابحث عن صنف وأضفه للفاتورة — الصنف هيتسجل على المورد المختار</td></tr>';
@@ -114,24 +135,32 @@
     const supOpen = () => $('supOverlay').style.display === 'flex';
     function renderSup() {
         const q = norm($('supSearch').value);
-        supHits = [{ id: 'cash-supplier', code: '000', name: 'مورد نقدي عام', phone: '' }, ...suppliers].filter(s => norm(`${s.code} ${s.name} ${s.phone}`).includes(q));
+        supHits = suppliers.filter(s => norm(`${s.code} ${s.name} ${s.phone}`).includes(q));
         supHits = NSSearch.sort(supHits, q, s => ({ code: s.code, name: s.name, phones: [s.phone] })).slice(0, 100);
         supIdx = 0;
-        $('supList').innerHTML = supHits.length ? supHits.map((s, i) => `<div class="${i ? '' : 'on'}" data-i="${i}"><span><span class="badge bg-secondary en me-2">${esc(s.code)}</span>${esc(s.name)}</span><span class="en text-muted">${esc(s.phone || '')}</span></div>`).join('')
-            : '<div class="text-muted justify-content-center">لا يوجد مورد بهذا الاسم — اضغط F2 لإضافته</div>';
+        $('supList').innerHTML = supHits.length ? '<div class="gt hd"><span>الكود</span><span class="s">المورد</span><span>التليفون</span><span>الرصيد</span></div>' + supHits.map((s, i) => `<div class="gt ${i ? '' : 'on'}" data-i="${i}"><span class="n">${esc(s.code)}</span><span title="${esc(s.name)}">${esc(s.name)}</span><span class="n">${esc(s.phone || '—')}</span>${s.isCash || !s.balance ? '<span class="n z">—</span>' : `<span class="n ${s.balance > 0 ? 'd' : 'c'}">${money(Math.abs(s.balance))}<small class="hint">${s.balance > 0 ? 'عليك' : 'لك'}</small></span>`}</div>`).join('')
+            : '<div class="empty">لا يوجد مورد بهذا الاسم — اضغط F2 لإضافته</div>';
     }
     function openSup() { $('supOverlay').style.display = 'flex'; $('supSearch').value = ''; renderSup(); $('supSearch').focus(); }
     function closeSup() { $('supOverlay').style.display = 'none'; }
-    function pickSup(s) { supplier = s; $('supName').textContent = s.name; $('supBox').classList.add('ok'); closeSup(); $('itemSearch').focus(); }
-    function moveSup(d) { const el = $('supList').children; if (!supHits.length) return; el[supIdx]?.classList.remove('on'); supIdx = (supIdx + d + supHits.length) % supHits.length; el[supIdx].classList.add('on'); el[supIdx].scrollIntoView({ block: 'nearest' }); }
+    function pickSup(s) {
+        supplier = s; $('supName').textContent = s.name; $('supBox').classList.add('ok'); closeSup();
+        $('supBal').textContent = s.isCash ? 'نقدي' : `${money(Math.abs(s.balance))} ${s.balance > 0 ? 'علينا' : s.balance < 0 ? 'لنا' : ''}`;
+        $('payType').querySelector('[value="credit"]').disabled = !!s.isCash; // المورد النقدي ما عليهوش آجل
+        if (!editingId || s.isCash) { $('payType').value = s.isCash ? 'cash' : 'credit'; totals(); } // مورد حقيقي ← آجل افتراضياً
+        $('itemSearch').focus();
+    }
+    function moveSup(d) { const el = $('supList').querySelectorAll('[data-i]'); if (!supHits.length) return; el[supIdx]?.classList.remove('on'); supIdx = (supIdx + d + supHits.length) % supHits.length; el[supIdx].classList.add('on'); el[supIdx].scrollIntoView({ block: 'nearest' }); }
     async function addSup() {
         const typed = $('supSearch').value; closeSup();
         const s = await NextStoreSupplierAdd(typed);
         if (!s) return openSup();
-        const o = { id: String(s.id), code: s.code, name: s.company || s.contact, phone: s.phone };
+        const o = { id: String(s.id), code: s.code, name: s.company || s.contact, phone: s.phone, balance: (s.balanceType === 'debit' ? -1 : 1) * (+s.balance || 0) };
         suppliers.push(o); pickSup(o);
     }
     $('supBox').onclick = openSup;
+    $('supClose').onclick = closeSup; // الاختيار بيفتح لوحده أول الصفحة: لازم يتقفل بزرار أو بالضغط برّه
+    $('supOverlay').addEventListener('mousedown', e => { if (e.target === $('supOverlay')) closeSup(); });
     $('supSearch').addEventListener('input', renderSup);
     $('supList').addEventListener('click', e => { const d = e.target.closest('[data-i]'); if (d) pickSup(supHits[+d.dataset.i]); });
 
@@ -143,9 +172,18 @@
         const nm = p => norm(p.name), rank = p => nm(p) === q ? 0 : nm(p).startsWith(q) ? 1 : nm(p).includes(q) ? 2 : 3; // المطابق بالظبط أولاً
         hits = products.filter(p => words.every(w => p._k.includes(w))).sort((a, b) => rank(a) - rank(b)).slice(0, 60); hitIdx = 0;
         $('results').style.display = 'block';
-        $('results').innerHTML = hits.length ? hits.map((p, i) => `<div class="${i ? '' : 'on'}" data-i="${i}"><span>${esc(p.name)}</span><span class="en text-muted">${esc(p.barcode)} • رصيد ${p.stock}</span></div>`).join('') : '<div class="text-muted">لا توجد أصناف مطابقة</div>';
+        $('results').innerHTML = hits.length ? '<div class="gt hd"><span class="s">الصنف</span><span>الباركود</span><span>الرصيد</span><span>سعر الشراء</span><span>سعر البيع</span></div>'
+            + hits.map((p, i) => `<div class="gt ${i ? '' : 'on'}" data-i="${i}"><span title="${esc(p.name)}">${esc(p.name)}</span><span class="n">${esc(p.barcode || '—')}</span><span class="n ${+p.stock <= 0 ? 'neg' : ''}">${+p.stock}</span><span class="n">${money(p.lastPurchasePrice || 0)}</span><span class="n">${money(p.salePrice || 0)}</span></div>`).join('')
+            : '<div class="text-muted" style="padding:10px 12px;font-weight:500">لا توجد أصناف مطابقة — اضغط Enter أو F4 لتسجيل صنف جديد</div>';
     }
-    function moveHit(d) { const el = $('results').children; if (!hits.length) return; el[hitIdx]?.classList.remove('on'); hitIdx = (hitIdx + d + hits.length) % hits.length; el[hitIdx].classList.add('on'); el[hitIdx].scrollIntoView({ block: 'nearest' }); }
+    // صنف مش موجود ← نفس نافذة تسجيل الصنف بتاعة المخزن، وبعد الحفظ بيتضاف للفاتورة
+    async function newProduct(barcode = '') {
+        const it = await NSItemForm.open({ barcode }); if (!it) return $('itemSearch').focus();
+        const subs = it.subUnits || [], p = { id: String(it.id), name: it.name, category: it.categoryName || 'عام', barcode: it.barcode || '', unit: it.unit || 'قطعة', quantityType: ['كيلو', 'لتر'].includes(it.unit) ? 'weight' : 'piece',
+            stock: +it.qty || 0, lastPurchasePrice: +it.lastBuyPrice || 0, salePrice: +it.retailPrice || 0, description: it.description || '', packs: subs.filter(u => +u.factor > 1), altBarcodes: subs.map(u => u.barcode).join(' ') };
+        p._k = norm(p.name + ' ' + p.barcode + ' ' + p.altBarcodes); products.unshift(p); addItem(p);
+    }
+    function moveHit(d) { const el = $('results').querySelectorAll('[data-i]'); if (!hits.length) return; el[hitIdx]?.classList.remove('on'); hitIdx = (hitIdx + d + hits.length) % hits.length; el[hitIdx].classList.add('on'); el[hitIdx].scrollIntoView({ block: 'nearest' }); }
     function addItem(p) {
         const ex = rows.find(r => r.p.id === p.id), scanned = (p.packs || []).find(u => u.barcode && u.barcode === digits($('itemSearch').value).trim()); // باركود كرتونة/علبة
         if (ex) ex.n += 1; else rows.push({ p, n: 1, f: scanned ? +scanned.factor : 1, cost: p.lastPurchasePrice || 0, disc: 0, sell: p.salePrice || 0 });
@@ -153,10 +191,11 @@
         const i = rows.findIndex(r => r.p.id === p.id); document.querySelector(`[data-r="${i}"][data-f="n"]`)?.select();
     }
     $('itemSearch').addEventListener('input', renderHits);
+    $('btnNewItem').onclick = () => newProduct(digits($('itemSearch').value).trim().replace(/\D/g, '') === digits($('itemSearch').value).trim() ? digits($('itemSearch').value).trim() : '');
     $('results').addEventListener('click', e => { const d = e.target.closest('[data-i]'); if (d) addItem(hits[+d.dataset.i]); });
 
     function draw() {
-        $('rows').innerHTML = rows.length ? rows.map((r, i) => `<tr><td class="en">${i + 1}</td><td class="text-start">${esc(r.p.name)}</td>
+        $('rows').innerHTML = rows.length ? rows.map((r, i) => `<tr class="${r.ok ? 'done' : ''}"><td class="en">${r.ok ? '<i class="fas fa-check"></i>' : i + 1}</td><td class="text-start">${esc(r.p.name)}</td>
             <td>${(r.p.packs || []).length ? `<select class="form-select form-select-sm fw-bold" data-r="${i}" data-f="f"><option value="1">${esc(r.p.unit)}</option>${r.p.packs.map(u => `<option value="${+u.factor}"${+u.factor === r.f ? ' selected' : ''}>${esc(u.name)} ×${+u.factor}</option>`).join('')}</select>` : esc(r.p.unit)}
                 <small class="en text-muted d-block" id="pq${i}">${r.f > 1 ? `= ${qtyOf(r)} ${esc(r.p.unit)}` : ''}</small></td>
             ${['n', 'cost', 'disc'].map(f => `<td><input class="form-control" data-r="${i}" data-f="${f}" value="${r[f]}" inputmode="decimal"></td>`).join('')}
@@ -165,9 +204,10 @@
             <td><button class="btn btn-sm text-danger" data-del="${i}"><i class="fas fa-trash"></i></button></td></tr>`).join('') : EMPTY;
         totals();
     }
+    const discAmount = sub => Math.min(sub, $('discMode').value === 'pct' ? sub * Math.min(100, num($('invDisc').value)) / 100 : num($('invDisc').value));
     function totals() {
         const sub = rows.reduce((a, r) => a + line(r), 0);
-        const total = Math.max(0, sub - num($('invDisc').value)) + num($('invExtra').value);
+        const total = Math.max(0, sub - discAmount(sub)) + num($('invExtra').value);
         const credit = $('payType').value === 'credit';
         $('paidRow').style.display = credit ? 'flex' : 'none';
         $('sCount').textContent = rows.length; $('sSub').textContent = money(sub); $('sTotal').textContent = money(total);
@@ -177,13 +217,22 @@
     $('rows').addEventListener('input', e => {
         const f = e.target.dataset.f; if (!f) return;
         const i = +e.target.dataset.r, r = rows[i], cell = k => document.querySelector(`[data-r="${i}"][data-f="${k}"]`);
+        if (r.ok) { r.ok = false; e.target.closest('tr').classList.remove('done'); e.target.closest('tr').cells[0].textContent = i + 1; }
         if (f === 'f') { r.f = num(e.target.value) || 1; return draw(); }
         if (f === 'tot') { r.cost = qtyOf(r) > 0 ? Math.round((num(e.target.value) + r.disc) / qtyOf(r) * 10000) / 10000 : r.cost; cell('cost').value = r.cost; } // الإجمالي ← سعر القطعة
         else { r[f] = num(e.target.value); cell('tot').value = money(line(r)); }
         $('pq' + i).textContent = r.f > 1 ? `= ${qtyOf(r)} ${r.p.unit}` : ''; totals();
     });
     $('rows').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { rows.splice(+b.dataset.del, 1); draw(); } });
-    ['invDisc', 'invExtra', 'payType', 'paid'].forEach(id => $(id).addEventListener('input', totals));
+    ['invDisc', 'invExtra', 'payType', 'paid', 'discMode'].forEach(id => $(id).addEventListener('input', totals));
+    // Enter في سطر الصنف = خلصت السطر: علامة خضرا والمؤشر يرجع للبحث (زي F3)
+    $('rows').addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || !e.target.dataset.f) return;
+        e.preventDefault();
+        const i = +e.target.dataset.r, r = rows[i];
+        if (!(qtyOf(r) > 0)) return document.querySelector(`[data-r="${i}"][data-f="n"]`)?.select();
+        r.ok = true; draw(); $('itemSearch').focus(); $('itemSearch').select();
+    });
     $('rows').innerHTML = EMPTY;
 
     // سعر الشراء أو البيع اتغير لصنف له عبوات ← لازم تراجع سعر كل عبوة قبل الحفظ
@@ -216,8 +265,19 @@
     async function save() {
         if (!supplier) { await Swal.fire('اختر المورد', 'اضغط F2 لاختيار المورد أو إضافته.', 'warning'); return openSup(); }
         if (!rows.length) return Swal.fire('الفاتورة فارغة', 'أضف صنف واحد على الأقل.', 'warning');
+        const bad = rows.findIndex(r => !(qtyOf(r) > 0) || !(r.cost >= 0));
+        const frac = rows.findIndex(r => r.p.quantityType !== 'weight' && !Number.isInteger(Math.round(qtyOf(r) * 1000) / 1000)); // بالقطعة: عدد صحيح (الكيلو/اللتر بكسور)
+        if (frac >= 0) { await Swal.fire('راجع الكمية', `"${rows[frac].p.name}" بال${rows[frac].p.unit}: الكمية لازم عدد صحيح.`, 'warning'); return document.querySelector(`[data-r="${frac}"][data-f="n"]`)?.select(); }
+        if (bad >= 0) { await Swal.fire('راجع الكمية', `اكتب كمية أكبر من صفر للصنف "${rows[bad].p.name}"، أو امسحه من الفاتورة.`, 'warning'); return document.querySelector(`[data-r="${bad}"][data-f="n"]`)?.select(); }
         if (!await reviewPacks()) return;
         const total = totals(), credit = $('payType').value === 'credit';
+        const paidNow = credit ? Math.min(total, num($('paid').value)) : total, remain = total - paidNow, opt = id => $(id).selectedOptions[0].text;
+        const line2 = (k, v, cls = '') => `<tr><td class="text-muted fw-bold">${k}</td><td class="en fw-bold ${cls}">${v}</td></tr>`;
+        const sure = await Swal.fire({ title: 'ملخص الفاتورة', confirmButtonText: 'حفظ (Enter)', confirmButtonColor: '#119744', showCancelButton: true, cancelButtonText: 'رجوع', focusConfirm: true,
+            html: `<table class="table table-sm mb-0 text-start" style="font-size:15px">${line2('المورد', esc(supplier.name))}${line2('عدد الأصناف', rows.length)}${line2('صافي الفاتورة', money(total) + ' ج.م')}
+                ${line2('الدفع', credit ? 'آجل' : 'نقدي')}${paidNow > 0 ? line2('المدفوع', `${money(paidNow)} ج.م — ${opt('payMethod')} من ${opt('source')}`) : ''}
+                ${remain > 0 ? line2('يتضاف على حساب المورد', money(remain) + ' ج.م', 'text-danger') : line2('حساب المورد', 'مفيش متبقي', 'text-success')}</table>` });
+        if (!sure.isConfirmed) return;
         $('btnSave').disabled = true;
         try {
             const res = await fetch('/api/purchases/save', {
@@ -225,19 +285,23 @@
                 body: JSON.stringify({
                     id: editingId, paperNumber: $('paperNo').value || null, date: $('invDate').value, supplierId: supplier.id, supplier: supplier.name,
                     paymentType: $('payType').value, paymentMethod: $('payMethod').value, source: $('source').value,
-                    invoiceDiscount: num($('invDisc').value), invoiceExtra: num($('invExtra').value), paid: credit ? num($('paid').value) : total,
+                    invoiceDiscount: Math.round(discAmount(rows.reduce((a, r) => a + line(r), 0)) * 100) / 100, invoiceExtra: num($('invExtra').value), paid: credit ? num($('paid').value) : total,
                     items: rows.map(r => ({ product: { id: r.p.id, name: r.p.name, category: r.p.category, barcode: r.p.barcode, unit: r.p.unit, quantityType: r.p.quantityType, description: r.p.description }, quantity: qtyOf(r), cost: r.cost, discount: r.disc, sell: r.sell, originalSell: r.p.salePrice, packs: r.packs || undefined })),
                 }),
             });
             const out = await res.json();
             if (!res.ok) return Swal.fire('تعذر الحفظ', out.message || Object.values(out.errors || {}).flat().join(' - ') || 'خطأ', 'error');
             await Swal.fire({ icon: 'success', title: 'تم حفظ الفاتورة', timer: 1200, showConfirmButton: false });
+            // أسعار العملاء الخاصة اللي بقت أقل من التكلفة بعد الشراء ده (الميزة مقفولة ← فاضي)
+            const low = await fetch('/api/pos/customer-prices/below-cost?items=' + rows.map(r => r.p.id).join(','), { headers: { Accept: 'application/json' } }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+            if ((low.rows || []).length) await Swal.fire({ icon: 'warning', title: `${low.rows.length} سعر خاص لعملاء بقى أقل من التكلفة`, confirmButtonText: 'تمام',
+                html: `<div style="max-height:300px;overflow:auto"><table class="table table-sm fw-bold text-start"><tr><th>العميل</th><th>الصنف</th><th>سعره</th><th>التكلفة</th></tr>${low.rows.map(x => `<tr><td>${esc(x.customer)}</td><td>${esc(x.item)}</td><td class="en text-danger">${money(x.price)}</td><td class="en">${money(x.cost)}</td></tr>`).join('')}</table></div><small class="text-muted fw-bold">عدّل سعرهم من شاشة البيع (عدّل السعر ← "سعر دايم").</small>` });
             location.href = '/purchases/create';
         } catch (e) { Swal.fire('خطأ', 'تعذر الاتصال بالسيرفر', 'error'); }
         finally { $('btnSave').disabled = false; }
     }
     $('btnSave').onclick = save;
-    $('btnExit').onclick = () => { location.href = '/purchases/index'; };
+    $('btnExit').onclick = () => { location.href = '/purchases/invoices'; };
 
     // ---- الكيبورد ----
     document.addEventListener('keydown', e => {
@@ -256,7 +320,9 @@
         else if (e.key === 'F10') { e.preventDefault(); save(); }
         else if (inSearch && e.key === 'ArrowDown') { e.preventDefault(); moveHit(1); }
         else if (inSearch && e.key === 'ArrowUp') { e.preventDefault(); moveHit(-1); }
-        else if (inSearch && e.key === 'Enter') { e.preventDefault(); if (hits[hitIdx]) addItem(hits[hitIdx]); }
+        else if (e.key === 'F4') { e.preventDefault(); $('btnNewItem').click(); }
+        else if (e.target === $('itemSearch') && e.key === 'Enter') { e.preventDefault(); const t = digits($('itemSearch').value).trim(); if (inSearch && hits[hitIdx]) addItem(hits[hitIdx]); else if (t) newProduct(/^\d+$/.test(t) ? t : ''); }
+        else if (e.key === 'Tab' && !e.shiftKey && e.target === $('itemSearch') && rows.length) { e.preventDefault(); $('results').style.display = 'none'; document.querySelector(`[data-r="${rows.length - 1}"][data-f="n"]`)?.select(); }
         else if (e.key === 'Escape') { e.preventDefault(); $('btnExit').click(); }
     });
 

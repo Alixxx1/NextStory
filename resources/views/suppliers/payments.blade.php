@@ -217,6 +217,8 @@
         .modal-header-col { background: linear-gradient(135deg, #198754, #0d7a35); color: #fff; }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link href="/vendor/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
 <div class="page-shell">

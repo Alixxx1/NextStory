@@ -66,10 +66,23 @@ class DeliveryRunController extends Controller
 
     public function runs(Request $request)
     {
-        $runs = DB::table('delivery_runs')->when($request->integer('rider_id'), fn ($q, $id) => $q->where('rider_id', $id))
-            ->orderByDesc('id')->limit(200)->get();
+        $day = fn ($k) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->query($k)) ? $request->query($k) : null;
+        [$from, $to] = [$day('date') ?? $day('from'), $day('date') ?? $day('to')];
+        $query = DB::table('delivery_runs')->when($request->integer('rider_id'), fn ($q, $id) => $q->where('rider_id', $id))
+            ->when($request->query('shift') === 'open', fn ($q) => $q->where('shift_id', (int) DB::table('pos_shifts')->where('status', 'open')->max('id')))
+            ->when($from, fn ($q) => $q->where('created_at', '>=', "{$from} 00:00:00"))->when($to, fn ($q) => $q->where('created_at', '<=', "{$to} 23:59:59"));
+        // الملخص من كل التسليمات (مش من الـ 500 المعروضين بس)
+        $sums = 'count(*) runs, sum(orders_count) orders, sum(orders_total) total, sum(collect_total) collect, sum(commission_total) commission, sum(net_total) net';
+        $row = fn ($r) => array_map('floatval', ['runs' => $r->runs, 'orders' => $r->orders, 'total' => $r->total, 'collect' => $r->collect, 'commission' => $r->commission, 'net' => $r->net]);
+        $riders = (clone $query)->groupBy('rider_id')->selectRaw("rider_id, max(rider_name) name, max(rider_phone) phone, {$sums}")->orderByDesc('orders')->get();
+        $days = (clone $query)->groupByRaw('date(created_at)')->selectRaw("date(created_at) day, {$sums}")->orderBy('day')->get();
+        $list = $query->orderByDesc('id')->limit(500)->get();
 
-        return response()->json(['runs' => $this->formatRuns($runs)]);
+        return response()->json([
+            'runs' => $this->formatRuns($list), 'more' => $riders->sum('runs') > $list->count(),
+            'summary' => $riders->map(fn ($r) => ['riderId' => (int) $r->rider_id, 'name' => $r->name, 'phone' => $r->phone] + $row($r)),
+            'days' => $days->map(fn ($r) => ['day' => (string) $r->day] + $row($r)),
+        ]);
     }
 
     /** التسليمات بطلباتها (للسجل ولكشف الطيار المطبوع) */
@@ -187,6 +200,11 @@ class DeliveryRunController extends Controller
             ])->values()->all());
             DB::table('sales_invoices')->whereIn('id', $invoices->keys())
                 ->update(['delivery_run_id' => $runId, 'courier_name' => $rider->name, 'is_synced' => false, 'updated_at' => $now]);
+            // وضع "واتساب وقت التسليم": رسالة لكل عميل فيها اسم الطيار ورقمه، وبين كل رسالة والتانية دقيقة لدقيقتين (عشان واتساب ما يعتبرهاش سبام)
+            if (\App\Support\SystemSettings::get('whatsapp_send_on') === 'run') {
+                \App\Models\SalesInvoice::with('items')->whereIn('id', $invoices->keys())->orderBy('id')->get()
+                    ->each(fn ($inv, $k) => \App\Support\WhatsApp::queueInvoice($inv, $rider, $k ? random_int(60, 120) : 0));
+            }
 
             return response()->json(['ok' => true, 'runNo' => $runNo, 'net' => Money::egp($collectP - $commP), 'commission' => Money::egp($commP),
                 'run' => $this->formatRuns(DB::table('delivery_runs')->where('id', $runId)->get())[0]]);
@@ -213,7 +231,8 @@ class DeliveryRunController extends Controller
     private function orderNo(string $code): string
     {
         $code = strtr(trim($code), array_combine(mb_str_split('٠١٢٣٤٥٦٧٨٩'), str_split('0123456789')));
-        return preg_match('/^(?:D|d|ي|\])?[-\s]?(\d{1,12})$/u', $code, $m) ? ltrim($m[1], '0') ?: '0' : '';
+        if (preg_match('/^99(\d{8})$/', $code, $m)) return ltrim($m[1], '0') ?: '0'; // كود الطيار الجديد: 99 + الرقم 8 خانات
+        return preg_match('/^(?:D|d|ي|\]|\[)?[-\s]?(\d{1,12})$/u', $code, $m) ? ltrim($m[1], '0') ?: '0' : '';
     }
 
     private function rider(object $r): array

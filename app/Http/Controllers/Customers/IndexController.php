@@ -132,13 +132,7 @@ class IndexController extends Controller
 
             $code = trim((string) ($validated['code'] ?? ''));
             if ($code === '') {
-                $maxCodeNumeric = Customer::withTrashed()
-                    ->pluck('code')
-                    ->map(fn ($val) => (int) preg_replace('/\D/', '', (string) $val))
-                    ->max() ?? 0;
-                $maxId = Customer::withTrashed()->max('id') ?? 0;
-                $nextNum = max($maxCodeNumeric, $maxId) + 1;
-                $code = str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
+                $code = Customer::freeCode(null);
             }
 
             $balanceVal = isset($validated['balance']) ? (float) $validated['balance'] : 0.0;
@@ -175,6 +169,7 @@ class IndexController extends Controller
             }
             app(\App\Http\Controllers\Customers\ShowController::class)->recalculateAndSyncCustomerBalance($customer->id);
             $customer->refresh();
+            if ($request->boolean('alsoSupplier') && \App\Support\PartyLink::enabled()) \App\Support\PartyLink::supplierFor($customer); // "عميل ومورد (حساب واحد)"
 
             $zones = DeliveryZone::orderBy('id', 'asc')->get()->map(function (DeliveryZone $z) {
                 return [
@@ -205,6 +200,7 @@ class IndexController extends Controller
             $customer->update(['is_synced' => false]);
             $action = 'restored';
         } else {
+            if (\App\Support\PartyLink::forCustomer($customer->id)) return response()->json(['ok' => false, 'message' => 'العميل ده مربوط بمورد (حساب واحد): فك الربط الأول من "ربط العملاء والموردين"'], 422);
             $customer->update(['is_synced' => false]);
             $customer->delete();
             $action = 'deleted';
@@ -224,6 +220,74 @@ class IndexController extends Controller
             'action'   => $action,
             'customer' => $this->formatCustomerResponse($customer->fresh(), $zones),
         ]);
+    }
+
+    /** عميل VIP: بيتكتب جنب اسمه في الفاتورة */
+    public function toggleVip($id)
+    {
+        $customer = Customer::findOrFail($id);
+        $customer->update(['is_vip' => !$customer->is_vip, 'is_synced' => false]);
+
+        return response()->json(['ok' => true, 'vip' => (bool) $customer->is_vip]);
+    }
+
+    /** تعديل رصيد العميل يدوياً: عليه/له + المبلغ المطلوب يبقى الرصيد دلوقتي؛ بيتسجل كتسوية (كان ← بقى) في سجل التسويات من غير ما يلمس الفواتير ولا الدرج */
+    public function setBalance(Request $request, $id)
+    {
+        if (!\App\Support\PosAuth::isManager() && !\App\Support\PosAuth::hasPermission('settings.manage')) {
+            return response()->json(['ok' => false, 'message' => 'تعديل رصيد العميل للمدير بس.'], 403);
+        }
+        $d = $request->validate(['side' => 'required|in:debit,credit', 'amount' => 'required|numeric|min:0|max:100000000', 'note' => 'nullable|string|max:300']);
+        return DB::transaction(function () use ($d, $id) {
+            $c = Customer::findOrFail($id);
+            $calc = app(ShowController::class);
+            $before = round((float) $calc->recalculateAndSyncCustomerBalance($c->id)['balance'], 2); // موجب = عليه، سالب = له
+            $after = round($d['side'] === 'credit' ? -(float) $d['amount'] : (float) $d['amount'], 2);
+            $delta = round($before - $after, 2);
+            if (abs($delta) >= 0.005) {
+                $lbl = fn ($b) => ($b < 0 ? 'له ' : 'عليه ') . number_format(abs($b), 2, '.', '');
+                \App\Models\CustomerTransaction::create([
+                    'uuid' => (string) Str::uuid(), 'customer_id' => $c->id, 'type' => 'settlement', 'transaction_date' => now()->toDateString(), 'amount' => $delta,
+                    'balance_before' => $before, 'balance_after' => $after, 'payment_method' => 'settlement', 'safe_name' => 'تسوية (برّه الدرج)', 'representative' => 'تعديل يدوي',
+                    'shift' => '-', 'ref_no' => 'ADJ-' . (1000 + \App\Support\Sequence::next('customer_voucher')),
+                    'note' => trim('تعديل رصيد: كان ' . $lbl($before) . ' ← بقى ' . $lbl($after) . ' ' . ($d['note'] ?? '')),
+                    'user_name' => \App\Support\PosAuth::name(), 'is_deferred_customer' => $before > 0, 'is_synced' => false]);
+                \App\Support\SecurityAlert::raise('customer_balance_edit', 'تعديل رصيد عميل: ' . $c->name, ['كان' => $lbl($before), 'بقى' => $lbl($after)], abs($delta), (string) $c->code, 'warning');
+            }
+            $calc->recalculateAndSyncCustomerBalance($c->id);
+            $c->refresh();
+            return response()->json(['ok' => true, 'balance' => (float) $c->balance, 'balanceType' => $c->balance_type]);
+        });
+    }
+
+    /** رابط جروب واتساب يرجع يتبعت للعميل (id) أو للكل (id = all) */
+    public function resetWaGroup($id)
+    {
+        $q = DB::table('customers');
+        $id === 'all' || $q->where('id', $id);
+        return response()->json(['ok' => true, 'n' => $q->update(['wa_group_sent' => 0])]);
+    }
+
+    /** جهات اتصال .vcf (vCard 3.0) لكل عميل له تليفون: "الاسم - الكود"، الأرقام +20، العنوان ملاحظة. ?new=1 = اللي اتضافوا من آخر تصدير */
+    public function exportVcf(Request $request)
+    {
+        $since = $request->boolean('new') ? \App\Support\SystemSettings::get('contacts_exported_at') : '';
+        $rows = DB::table('customers')->whereNull('deleted_at')->when($since, fn ($q) => $q->where('created_at', '>', $since))->orderBy('id')
+            ->get(['id', 'code', 'name', 'phone1', 'phone2', 'addr1', 'primary_zone_name']);
+        $e = fn ($v) => str_replace(["\\", "\n", "\r", ',', ';'], ['\\\\', '\\n', '', '\\,', '\\;'], trim((string) $v));
+        $out = '';
+        foreach ($rows as $c) {
+            $tels = collect(preg_split('/[\/,،;|]+/u',"{$c->phone1},{$c->phone2}"))->map(fn ($p) => \App\Support\WhatsApp::phone($p))->filter()->unique();
+            if ($tels->isEmpty()) continue;
+            $name = trim($c->name) . ' - ' . ($c->code ?: $c->id);
+            $note = trim($c->addr1 . ($c->primary_zone_name ? " ({$c->primary_zone_name})" : ''));
+            $out .= "BEGIN:VCARD\r\nVERSION:3.0\r\nN:{$e($name)};;;;\r\nFN:{$e($name)}\r\n"
+                . $tels->map(fn ($t) => "TEL;TYPE=CELL:+{$t}\r\n")->implode('')
+                . ($note !== '' ? "NOTE:{$e($note)}\r\n" : '') . "END:VCARD\r\n";
+        }
+        \App\Support\SystemSettings::putMany(['contacts_exported_at' => now()->toDateTimeString()]);
+        return response($out, 200, ['Content-Type' => 'text/vcard; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="customers-' . now()->format('Y-m-d') . '.vcf"']);
     }
 
     /**
@@ -319,6 +383,8 @@ class IndexController extends Controller
             'openingBalance' => (float) ($c->opening_balance ?? 0),
             'balance'        => (float) ($c->balance ?? 0),
             'balanceType'    => $c->balance_type ?: 'debit',
+            'vip'            => (bool) $c->is_vip,
+            'waGroup'        => (int) ($c->wa_group_sent ?? 0),
             'deleted'        => !is_null($c->deleted_at),
         ];
     }

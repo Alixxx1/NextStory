@@ -129,6 +129,23 @@ class InventorySubController extends Controller
         ]);
     }
 
+    /** توزيع الأصناف على التصنيفات: كل الأصناف بتصنيفها، تحديد كذا صنف ونقلهم مرة واحدة أو تغيير سطر سطر */
+    public function categoriesAssignView()
+    {
+        return view('inventory.categories-assign', [
+            'items' => DB::table('items')->whereNull('deleted_at')->orderBy('name')->get(['id', 'barcode', 'name', 'category_id', 'qty', 'retail_price', 'unit'])
+                ->map(fn ($i) => [$i->id, (string) $i->barcode, $i->name, (int) $i->category_id, (float) $i->qty, (float) $i->retail_price, $i->unit]),
+            'categories' => DB::table('categories')->whereNull('deleted_at')->orderBy('code')->get(['id', 'name', 'code']),
+        ]);
+    }
+
+    public function bulkSetCategory(Request $request)
+    {
+        $data = $request->validate(['ids' => 'required|array|min:1|max:5000', 'ids.*' => 'integer', 'categoryId' => 'required|integer|exists:categories,id']);
+        $n = DB::table('items')->whereIn('id', $data['ids'])->whereNull('deleted_at')->update(['category_id' => $data['categoryId'], 'is_synced' => false, 'updated_at' => now()]);
+        return response()->json(['status' => 'success', 'updated' => $n]);
+    }
+
     public function categoriesListApi()
     {
         return response()->json([
@@ -1019,7 +1036,7 @@ class InventorySubController extends Controller
     // خامساً: شاشات ضبط وتسوية الأرصدة وسجلها وحركتها
     // (/inventory/adjustments & /adjustments-log & /adjustments-movement)
     // =========================================================================
-    private function ensureAdjustmentsTableSchema(): void
+    public function ensureAdjustmentsTableSchema(): void
     {
         if (!Schema::hasTable('stock_adjustments')) {
             Schema::create('stock_adjustments', function (Blueprint $table) {
@@ -2586,121 +2603,114 @@ class InventorySubController extends Controller
 
     public function importItemsView()
     {
-        return view('inventory.import_items');
+        $items = DB::table('items')->whereNull('deleted_at')->get(['id', 'barcode', 'name', 'qty', 'avg_cost', 'last_buy_price', 'retail_price', 'category_id', 'unit']);
+        $cats = DB::table('categories')->whereNull('deleted_at')->pluck('name', 'id');
+        return view('inventory.import_items', [
+            'existing' => $items->map(fn ($i) => [$i->id, (string) $i->barcode, $i->name, (float) $i->qty, (float) ($i->avg_cost ?: $i->last_buy_price), (float) $i->retail_price, $cats[$i->category_id] ?? '', $i->unit])->values(),
+            'categories' => $cats->values(),
+        ]);
     }
 
+    /**
+     * استيراد أصناف من Excel: جديد يتضاف، والموجود (بالباركود، أو بالاسم لو السطر من غير باركود) يتحدّث في الخانات المربوطة بس.
+     * الكمية بتدخل المخزن بـ Stock::move بتكلفة الشراء (متوسط مرجّح)، فقيمة المخزون والربح يفضلوا صح.
+     */
     public function importItemsProcessApi(Request $request)
     {
         $data = $request->validate([
-            'rows'            => 'required|array|min:1',
-            'defaultCategory' => 'nullable|string|max:120',
-            'defaultUnit'     => 'nullable|string|max:60',
+            'rows'                => 'required|array|min:1|max:500',
+            'rows.*.name'         => 'required|string|max:190',
+            'rows.*.barcode'      => 'nullable|string|max:100',
+            'rows.*.category'     => 'nullable|string|max:120',
+            'rows.*.unit'         => 'nullable|string|max:60',
+            'rows.*.qty'          => 'nullable|numeric|min:-10000000|max:10000000', // الكمية زي ما هي في الملف (سالب/صفر/موجب)
+            'rows.*.buy_price'    => 'nullable|numeric|min:0',
+            'rows.*.retail_price' => 'nullable|numeric|min:0',
+            'rows.*.semi_wholesale_price' => 'nullable|numeric|min:0',
+            'rows.*.wholesale_price' => 'nullable|numeric|min:0',
+            'rows.*.min_stock'    => 'nullable|numeric|min:0',
+            'qtyMode'             => 'nullable|in:add,set,skip',
+            'batch'               => 'nullable|string|max:30',
+            'defaultCategory'     => 'nullable|string|max:120',
+            'defaultUnit'         => 'nullable|string|max:60',
         ]);
+        $qtyMode = $data['qtyMode'] ?? 'add';
+        $ref = 'IMP-' . preg_replace('/[^0-9A-Za-z-]/', '', $data['batch'] ?? now()->format('ymdHis'));
+        $defCat = trim($data['defaultCategory'] ?? '') ?: 'عام';
+        $defUnit = trim($data['defaultUnit'] ?? '') ?: 'قطعة';
+        $num = fn ($r, $k) => isset($r[$k]) && $r[$k] !== '' && $r[$k] !== null ? (float) $r[$k] : null;
 
-        $rows            = $data['rows'];
-        $defaultCatName  = trim($data['defaultCategory'] ?? 'سايب') ?: 'سايب';
-        $defaultUnitName = trim($data['defaultUnit'] ?? 'كيلو') ?: 'كيلو';
-
-        return DB::transaction(function () use ($rows, $defaultCatName, $defaultUnitName) {
-            $categoriesMap = [];
-            foreach (Category::withTrashed()->get() as $cat) {
-                if ($cat->trashed()) {
-                    $cat->restore();
+        return DB::transaction(function () use ($data, $qtyMode, $ref, $defCat, $defUnit, $num) {
+            $cats = Category::pluck('id', 'name')->mapWithKeys(fn ($id, $n) => [mb_strtolower(trim($n)) => $id])->all();
+            $catId = function (string $name) use (&$cats) {
+                $key = mb_strtolower($name);
+                if (!isset($cats[$key])) {
+                    $cats[$key] = Category::create(['uuid' => (string) Str::uuid(), 'code' => str_pad((string) ((Category::withTrashed()->max('id') ?? 0) + 1), 3, '0', STR_PAD_LEFT), 'name' => $name, 'is_published_online' => false, 'is_synced' => false])->id;
                 }
-                $categoriesMap[mb_strtolower(trim($cat->name))] = $cat->id;
-            }
-
-            $getCategoryId = function (string $catName) use (&$categoriesMap, $defaultCatName): int {
-                $cleanName = trim($catName) ?: $defaultCatName;
-                $key = mb_strtolower($cleanName);
-                if (isset($categoriesMap[$key])) {
-                    return (int) $categoriesMap[$key];
-                }
-
-                $nextCode = str_pad((string) ((Category::withTrashed()->max('id') ?? 0) + 1), 3, '0', STR_PAD_LEFT);
-                $newCat = Category::create([
-                    'uuid'                => (string) Str::uuid(),
-                    'code'                => $nextCode,
-                    'name'                => $cleanName,
-                    'is_published_online' => true,
-                    'is_synced'           => false,
-                ]);
-                $categoriesMap[$key] = $newCat->id;
-                return (int) $newCat->id;
+                return $cats[$key];
             };
+            $nextBarcode = max(999999, (int) collect(DB::table('items')->where('barcode', '>=', '1000000')->where('barcode', '<=', '9999999')->pluck('barcode'))
+                ->filter(fn ($b) => ctype_digit((string) $b) && strlen($b) === 7)->max());
+            $out = ['created' => 0, 'updated' => 0, 'stockIn' => 0.0, 'stockValue' => 0.0, 'skipped' => []];
 
-            $insertedCount = 0;
-            $nowDate       = now()->format('Y-m-d');
-            $nowSlashDate  = now()->format('Y/m/d');
-            $nextId        = (Item::withTrashed()->max('id') ?? 0) + 1;
+            foreach ($data['rows'] as $r) {
+                $name = trim($r['name']);
+                $barcode = trim((string) ($r['barcode'] ?? ''));
+                $item = $barcode !== '' ? Item::where('barcode', $barcode)->first() : null; // من غير باركود ← صنف جديد دايماً (مفيش دمج بالاسم)
+                if (!$item && $barcode !== '' && DB::table('items')->whereNull('deleted_at')->where('sub_units', 'like', '%"barcode":"' . addcslashes($barcode, '%_\\') .'"%')->exists()) {
+                    $out['skipped'][] = "{$name} ({$barcode}): الباركود متسجل عبوة/باركود إضافي لصنف تاني ← اتسجل بباركود جديد";
+                    $barcode = ''; // الصنف بيتسجل برضه (بباركود تلقائي) بدل ما يتساب
+                }
+                $cost = $num($r, 'buy_price');
+                $fields = array_filter([
+                    'name' => $name,
+                    'category_id' => trim((string) ($r['category'] ?? '')) !== '' ? $catId(trim($r['category'])) : null,
+                    'unit' => trim((string) ($r['unit'] ?? '')) ?: null,
+                    'retail_price' => $num($r, 'retail_price'),
+                    'semi_wholesale_price' => $num($r, 'semi_wholesale_price'),
+                    'wholesale_price' => $num($r, 'wholesale_price'),
+                    'min_stock' => $num($r, 'min_stock'),
+                    'last_buy_price' => $cost,
+                ], fn ($v) => $v !== null);
 
-            foreach ($rows as $row) {
-                $name = trim((string) ($row['name'] ?? ''));
-                if ($name === '') {
+                if ($item) {
+                    $item->update($fields + ['is_synced' => false]);
+                    $out['updated']++;
+                } else {
+                    $item = Item::create($fields + [
+                        'uuid' => (string) Str::uuid(),
+                        'item_type' => 'صنف مخزني',
+                        'barcode' => $barcode !== '' ? $barcode : (string) ++$nextBarcode,
+                        'category_id' => $fields['category_id'] ?? $catId($defCat),
+                        'unit' => $fields['unit'] ?? $defUnit,
+                        'default_purchase_unit' => 'main',
+                        'qty' => 0,
+                        'avg_cost' => $cost ?? 0,
+                        'last_buy_date' => now()->format('Y/m/d'),
+                        'is_published_online' => false,
+                        'is_disabled' => false,
+                        'is_synced' => false,
+                    ]);
+                    $out['created']++;
+                }
+
+                $qty = $num($r, 'qty');
+                if ($qty === null || $qtyMode === 'skip') {
                     continue;
                 }
-
-                $rawBarcode = trim((string) ($row['barcode'] ?? ($row['code'] ?? '')));
-                $barcode    = $rawBarcode !== '' ? $rawBarcode : str_pad((string) $nextId, 6, '0', STR_PAD_LEFT);
-                $catName    = trim((string) ($row['category'] ?? '')) ?: $defaultCatName;
-                $unitName   = trim((string) ($row['unit'] ?? '')) ?: $defaultUnitName;
-
-                $qty            = isset($row['qty']) && is_numeric($row['qty']) ? round((float) $row['qty'], 3) : 0.0;
-                $retailPrice    = isset($row['retail_price']) && is_numeric($row['retail_price']) ? round((float) $row['retail_price'], 2) : 0.0;
-                $buyPrice       = isset($row['buy_price']) && is_numeric($row['buy_price']) ? round((float) $row['buy_price'], 2) : $retailPrice;
-                $wholesalePrice = isset($row['wholesale_price']) && is_numeric($row['wholesale_price']) ? round((float) $row['wholesale_price'], 2) : null;
-                $semiWholesale  = isset($row['semi_wholesale_price']) && is_numeric($row['semi_wholesale_price']) ? round((float) $row['semi_wholesale_price'], 2) : $wholesalePrice;
-                $minStock       = isset($row['min_stock']) && is_numeric($row['min_stock']) ? round((float) $row['min_stock'], 3) : 0.0;
-
-                // البحث عن الصنف بالباركود أو الاسم لمنع التكرار وتحديثه إن وجد
-                $existingItem = Item::withTrashed()
-                    ->where('barcode', $barcode)
-                    ->orWhere('name', $name)
-                    ->first();
-
-                $itemPayload = [
-                    'item_type'             => 'صنف مخزني',
-                    'category_id'           => $getCategoryId($catName),
-                    'name'                  => $name,
-                    'barcode'               => $barcode,
-                    'unit'                  => $unitName,
-                    'default_purchase_unit' => 'main',
-                    'qty'                   => $qty,
-                    'min_stock'             => $minStock,
-                    'last_buy_price'        => $buyPrice,
-                    'avg_cost'              => $buyPrice,
-                    'last_buy_date'         => $nowSlashDate,
-                    'retail_price'          => $retailPrice,
-                    'semi_wholesale_price'  => $semiWholesale,
-                    'wholesale_price'       => $wholesalePrice,
-                    'online_price'          => $retailPrice,
-                    'is_published_online'   => true,
-                    'is_disabled'           => false,
-                    'last_move_date'        => $nowDate,
-                    'is_synced'             => false,
-                ];
-
-                if ($existingItem) {
-                    if ($existingItem->trashed()) {
-                        $existingItem->restore();
-                    }
-                    $existingItem->update($itemPayload);
-                } else {
-                    $itemPayload['uuid'] = (string) Str::uuid();
-                    Item::create($itemPayload);
-                    $nextId++;
+                $delta = round($qtyMode === 'set' ? $qty - (float) $item->fresh()->qty : $qty, 3);
+                $unitCost = $cost ?? \App\Support\Stock::unitCost($item->fresh());
+                if ($delta > 0) {
+                    \App\Support\Stock::applyWeightedCost($item, $delta, $unitCost);
                 }
-
-                $insertedCount++;
+                \App\Support\Stock::move($item, $delta, $item->wasRecentlyCreated ? 'رصيد افتتاحي (استيراد Excel)' : 'تسوية استيراد Excel', $ref, 'استيراد Excel', $unitCost);
+                $out['stockIn'] += $delta;
+                $out['stockValue'] += $delta * $unitCost;
             }
 
-            return response()->json([
-                'status'        => 'success',
-                'insertedCount' => $insertedCount,
-            ]);
+            return response()->json(['status' => 'success', 'insertedCount' => $out['created'] + $out['updated']] + $out);
         });
     }
-
     // =========================================================================
     // عاشراً: استيراد العملاء والموردين من Excel / CSV (متوافق 100% مع جدول customers و suppliers)
     // =========================================================================
@@ -2760,12 +2770,11 @@ class InventorySubController extends Controller
             };
 
             $nextCustNum = (int) (DB::table('customers')->max('id') ?? 0) + 1;
+            $seenCodes = [];
 
             foreach ($rows as $r) {
                 $name = trim((string) ($r['name'] ?? ''));
-                if ($name === '') {
-                    continue;
-                }
+                $name = $name !== '' ? $name : 'بدون اسم'; // كل سطر في الملف بيتسجل عميل
 
                 // معالجة أرقام الهاتف (في حال كان العمود يحتوي على رقمين مفصولين بـ - أو /)
                 $rawPhone1 = trim((string) ($r['phone'] ?? ($r['phone1'] ?? '')));
@@ -2826,15 +2835,15 @@ class InventorySubController extends Controller
                     ? $r['balance_type']
                     : ($rawBal < 0 ? 'credit' : 'debit');
 
-                // البحث عن العميل بالاسم أو الكود لتحديثه أو إضافته
-                $existing = DB::table('customers')
-                    ->where('name', $name)
-                    ->when(!empty($r['code']), fn ($q) => $q->orWhere('code', trim((string) $r['code'])))
-                    ->first();
-
-                $code = !empty($r['code'])
-                    ? trim((string) $r['code'])
-                    : ($existing && $existing->code ? $existing->code : str_pad((string) $nextCustNum, 3, '0', STR_PAD_LEFT));
+                // التحديث بالكود بس (واحد لكل كود في الملف)؛ الأسماء المتكررة عملاء مختلفين فمفيش دمج بالاسم، ولا كود متكرر بيمسح اللي قبله
+                $fileCode = trim((string) ($r['code'] ?? ''));
+                $dupInFile = $fileCode !== '' && isset($seenCodes[$fileCode]);
+                $existing = $fileCode !== '' && !$dupInFile ? DB::table('customers')->where('code', $fileCode)->first() : null;
+                $seenCodes[$fileCode] = true;
+                $code = $fileCode !== '' && !$dupInFile ? $fileCode : null;
+                while ($code === null || (!$existing && DB::table('customers')->where('code', $code)->exists())) {
+                    $code = str_pad((string) $nextCustNum++, 3, '0', STR_PAD_LEFT);
+                }
 
                 $payload = [
                     'code'              => $code,
@@ -2857,15 +2866,14 @@ class InventorySubController extends Controller
                     'updated_at'        => now(),
                 ];
 
-                if ($existing) {
-                    DB::table('customers')->where('id', $existing->id)->update($payload);
+                if ($existing) { // عميل موجود: بياناته بتتحدث بس، وأرصدته ما بتتلمسش (فيه مبيعات وحركات بعد الاستيراد الأول)
+                    DB::table('customers')->where('id', $existing->id)->update(array_diff_key($payload, array_flip(['opening_balance', 'balance', 'balance_type'])));
                 } else {
                     $payload['uuid']       = (string) Str::uuid();
                     $payload['tenant_id']  = 1;
                     $payload['branch_id']  = 1;
                     $payload['created_at'] = now();
                     DB::table('customers')->insert($payload);
-                    $nextCustNum++;
                 }
 
                 $count++;
@@ -2892,16 +2900,14 @@ class InventorySubController extends Controller
             $hasCol = fn (string $c) => in_array($c, $cols, true);
 
             $nextSupNum = (int) (DB::table('suppliers')->max('id') ?? 0) + 1;
+            $seenCodes = [];
 
             foreach ($rows as $r) {
                 $name    = trim((string) ($r['name'] ?? ''));
                 $company = trim((string) ($r['company'] ?? ''));
 
-                if ($name === '' && $company === '') {
-                    continue;
-                }
                 if ($name === '') {
-                    $name = $company;
+                    $name = $company !== '' ? $company : 'بدون اسم'; // كل سطر في الملف بيتسجل
                 }
                 if ($company === '') {
                     $company = $name;
@@ -2913,20 +2919,18 @@ class InventorySubController extends Controller
                 $balAbs  = abs($rawBal);
                 $balType = $rawBal < 0 ? 'debit' : 'credit';
 
-                // البحث عن المورد الحالي
-                $query = DB::table('suppliers');
-                if ($hasCol('contact')) {
-                    $query->where('contact', $name);
-                } elseif ($hasCol('name')) {
-                    $query->where('name', $name);
-                } elseif ($hasCol('company')) {
-                    $query->where('company', $company);
+                // التحديث بالكود بس (واحد لكل كود في الملف)، والأسماء المتكررة موردين مختلفين؛ المورد النقدي الثابت بيتطابق بالاسم ومبيتكررش
+                $fileCode = trim((string) ($r['code'] ?? ''));
+                $dupInFile = $fileCode !== '' && isset($seenCodes[$fileCode]);
+                $seenCodes[$fileCode] = true;
+                $existing = $fileCode !== '' && !$dupInFile ? DB::table('suppliers')->where('code', $fileCode)->first() : null;
+                if (!$existing && $hasCol('is_system')) {
+                    $existing = DB::table('suppliers')->where('is_system', true)->where(fn ($q) => $q->where('company', $name)->orWhere('contact', $name))->first();
                 }
-                $existing = $query->first();
-
-                $code = !empty($r['code'])
-                    ? trim((string) $r['code'])
-                    : ($existing && isset($existing->code) && $existing->code ? $existing->code : str_pad((string) $nextSupNum, 3, '0', STR_PAD_LEFT));
+                $code = $fileCode !== '' && !$dupInFile ? $fileCode : null;
+                while ($code === null || (!$existing && $hasCol('code') && DB::table('suppliers')->where('code', $code)->exists())) {
+                    $code = str_pad((string) $nextSupNum++, 3, '0', STR_PAD_LEFT);
+                }
 
                 $payload = [];
                 if ($hasCol('code'))            $payload['code'] = $code;
@@ -2953,7 +2957,6 @@ class InventorySubController extends Controller
                     if ($hasCol('created_at')) $payload['created_at'] = now();
 
                     DB::table('suppliers')->insert($payload);
-                    $nextSupNum++;
                 }
 
                 $count++;

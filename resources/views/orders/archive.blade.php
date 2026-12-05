@@ -74,6 +74,7 @@
         .price-range label { font-weight: 700; color: var(--ns-muted); margin: 0; }
         .price-range input { width: 86px; height: 30px; text-align: center; }
         .result-count { height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 8px; background: var(--ns-green-soft); color: var(--ns-green-dark); font-weight: 800; white-space: nowrap; }
+        .ret-tag { display: inline-block; margin-inline-start: 5px; padding: 0 6px; border-radius: 4px; background: #ffedd5; color: #9a3412; border: 1px solid #fed7aa; font: 800 10.5px Cairo, sans-serif; vertical-align: middle; }
         .search-hint { font-size: 12px; color: var(--ns-muted); font-weight: 600; }
         .search-hint b { color: var(--ns-text); }
 
@@ -131,7 +132,7 @@
         #sum-expenses-total { cursor: pointer; text-decoration: underline dotted; }
 
         @media print {
-            .top-bar, .search-panel, .bottom-bar, .modal { display: none !important; }
+            .top-bar, .kpi-strip, .search-panel, .bottom-bar, .modal { display: none !important; }
             html, body { height: auto; overflow: visible; background: #fff; }
             .table-panel { overflow: visible; border: 0; }
             .archive-table { min-width: 0; }
@@ -143,8 +144,61 @@
             .bottom-bar { flex-wrap: wrap; }
             .summary-metrics-grid { grid-template-columns: repeat(2, 1fr); }
         }
+        /* الشكل الجديد (هوية NextStore): Plex 400–600، زوايا 4/6، أرقام عادية، الإجماليات شريط فوق والعمليات صف تحت */
+        html, body, .form-control, .form-select, .btn, .en-digit, .numeric-input, .archive-table td, .archive-table th { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif !important; font-variant-numeric: tabular-nums; }
+        body { background: #eef1f5; }
+        .page-shell { gap: 6px; }
+        .en-digit, .numeric-input, .archive-table td, .archive-table td.en-digit { font-weight: 400; }
+        .form-select, .form-control { font-weight: 400; border-radius: 4px; }
+        .top-bar { border-radius: 6px; padding: 6px 12px; }
+        .archive-title { font-size: 16px; font-weight: 600; }
+        .archive-title i, .btn-top i, .btn-archive-op i, .price-range label i, .result-count i, .btn-clear-filters i { display: none; }
+        .date-stepper, .step-arrow, .date-label-box, .btn-top { border-radius: 4px; }
+        .date-label-box, .date-pick-btn, .top-toggle, .btn-top { font-weight: 500; }
+        .top-toggle { color: #16202c !important; font-weight: 400; }
+        .btn-top-light, .btn-top-exit { background: #fff !important; color: #16202c !important; border: 1px solid #cbd5e1 !important; }
+        .btn-top-light:hover, .btn-top-exit:hover { background: #f3f5f8 !important; }
+        .filters-bar { flex-wrap: nowrap; gap: 8px 10px; overflow-x: auto; }
+        .filter-chip .form-select { min-width: 0; width: 118px; }
+        .btn-clear-filters { flex: none; }
+        .kpi-strip .summary-metrics-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+        .metric-line, .metric-line.is-main, .metric-line.is-net { background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px; gap: 2px; }
+        .metric-line label, .metric-line.is-net label { font-size: 11.5px; font-weight: 400; color: #64748b; }
+        .metric-box, .metric-line.is-main .metric-box, .metric-line.is-net .metric-box { font-size: 17px; font-weight: 600; color: #16202c; }
+        .metric-line.is-main, .metric-line.is-net { border-top: 2px solid #119744; }
+        .m-red, .m-blue { color: #16202c !important; }
+        .search-panel { border-radius: 6px; padding: 8px 10px; gap: 6px; border-color: #cbd5e1; }
+        .global-search input { height: 38px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 14px; font-weight: 400; background: #fff; }
+        .global-search kbd { font-weight: 500; }
+        .price-range, .result-count { height: 38px; border-radius: 4px; }
+        .price-range { background: #fff; border-color: #cbd5e1; }
+        .price-range label { font-weight: 400; }
+        .result-count { background: none; color: #16202c; font-weight: 500; padding: 0 6px; }
+        .search-hint { font-size: 11.5px; font-weight: 400; color: #64748b; }
+        .search-hint b { font-weight: 500; }
+        .filters-bar { border-top: 1px solid #eef1f5; padding-top: 6px; }
+        .filter-chip label { font-weight: 400; }
+        .btn-clear-filters { border-radius: 4px; font-weight: 500; }
+        .table-panel { border-radius: 6px; border-color: #cbd5e1; }
+        .archive-table th { background: #f3f5f8; color: #4a5868; font-weight: 500; font-size: 12px; padding: 8px; }
+        .archive-table td { padding: 7px 8px; color: #16202c; }
+        .archive-table td.fw-bold, .archive-table td[style*="15803d"] { font-weight: 500 !important; color: #16202c !important; }
+        .archive-table tbody tr:hover > td { background: #f6f8fa; }
+        .archive-table tbody tr.active-row > td { background: #e8f5ee !important; box-shadow: inset 0 1px #b7dfc6, inset 0 -1px #b7dfc6; }
+        .money-unit { display: none; }
+        .col-cost, .col-profit { color: #4a5868 !important; }
+        .type-badge { padding: 0; border-radius: 0; background: none !important; font-weight: 500; }
+        .type-badge i { display: none; }
+        .ret-tag { border-radius: 3px; font: 500 10.5px 'IBM Plex Sans Arabic', sans-serif; }
+        .bottom-bar { border-radius: 6px; border-color: #cbd5e1; padding: 6px 10px; }
+        .right-ops-col { flex-direction: row; justify-content: space-between; width: 100%; }
+        .btn-archive-op { height: 34px; border-radius: 4px; font-weight: 500; }
+        .dropdown-menu .dropdown-item { font-weight: 400 !important; }
+        .dropdown-menu .dropdown-item i { color: #64748b !important; }
+        @media (max-width: 1200px) { .kpi-strip .summary-metrics-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
 <div class="page-shell">
@@ -178,7 +232,7 @@
             </select>
         </div>
         <div class="top-bar-controls">
-            <label class="top-toggle" for="toggle-show-profits"><input class="form-check-input" type="checkbox" id="toggle-show-profits" checked> إظهار الأرباح</label>
+            <label class="top-toggle" for="toggle-show-profits" @unless (\App\Support\PosAuth::seesCost()) hidden style="display:none" @endunless><input class="form-check-input" type="checkbox" id="toggle-show-profits" @checked(\App\Support\PosAuth::seesCost())> إظهار الأرباح</label>
             <label class="top-toggle" for="toggle-deleted-orders"><input class="form-check-input" type="checkbox" id="toggle-deleted-orders"> الفواتير الملغاة</label>
             <div class="dropdown">
                 <button class="btn btn-top btn-top-light dropdown-toggle" type="button" data-bs-toggle="dropdown"><i class="fas fa-sliders"></i> خيارات</button>
@@ -206,6 +260,21 @@
         </div>
     </div>
 
+    <section class="kpi-strip">
+        <div class="summary-metrics-grid">
+            <div class="metric-line"><label>عدد الفواتير</label><span class="metric-box en-digit" id="sum-invoices-count">0</span></div>
+            <div class="metric-line is-main"><label>إجمالي المبيعات</label><span class="metric-box en-digit" id="sum-gross-total">0</span></div>
+            <div class="metric-line"><label>المدفوع</label><span class="metric-box en-digit" id="sum-paid-total">0</span></div>
+            <div class="metric-line"><label>رسوم التوصيل</label><span class="metric-box en-digit" id="sum-service-total">0</span></div>
+            <div class="metric-line" id="summary-profit-row"><label title="ربح الفواتير دي بس، قبل المصروفات وعجز الجرد. الصافي الحقيقي في التقرير الشامل">ربح المبيعات</label><span class="metric-box m-blue en-digit" id="sum-profits-total">0</span></div>
+            <div class="metric-line"><label>خصم الفواتير</label><span class="metric-box m-red en-digit" id="sum-invoice-discounts">0</span></div>
+            <div class="metric-line"><label>خصم الأصناف</label><span class="metric-box m-red en-digit" id="sum-item-discounts">0</span></div>
+            <div class="metric-line"><label>المرتجعات</label><span class="metric-box m-red en-digit" id="sum-returns-total">0</span></div>
+            <div class="metric-line"><label>المصروفات</label><span class="metric-box m-red en-digit" id="sum-expenses-total" title="اضغط لتعديل مصروفات الوردية">0</span></div>
+            <div class="metric-line is-net"><label>الصافي</label><span class="metric-box en-digit" id="sum-net-total">0</span></div>
+        </div>
+    </section>
+
     <section class="search-panel">
         <div class="search-row">
             <div class="global-search">
@@ -221,7 +290,8 @@
             </div>
             <span class="result-count"><i class="fas fa-receipt"></i> <span class="en-digit" id="result-count">0</span> فاتورة</span>
         </div>
-        <div class="search-hint">اكتب مبلغاً مثل <b class="en-digit">300</b> ليظهر كل فاتورة قيمتها من <b class="en-digit">300</b> حتى <b class="en-digit">300.99</b>، أو حدد مدى المبلغ من الخانتين.</div>
+        <div class="search-hint">مبلغ زي <b class="en-digit">300</b> = الفواتير من 300 لـ 300.99 · امسح باركود صنف أو ميزان + Enter = كل الفواتير اللي فيها الصنف (مرتجع من غير فاتورة)</div>
+        <div class="nsif-bar" id="item-find-bar" style="display:none"></div>
         <div class="filters-bar">
             <div class="filter-chip">
                 <label for="filter-shift">الوردية</label>
@@ -316,20 +386,6 @@
                 <button type="button" class="btn-archive-op" id="btn-bottom-close"><i class="fas fa-xmark"></i> إغلاق</button>
             </div>
         </div>
-        <div class="left-summary-col">
-            <div class="summary-metrics-grid">
-                <div class="metric-line"><label>عدد الفواتير</label><span class="metric-box en-digit" id="sum-invoices-count">0</span></div>
-                <div class="metric-line is-main"><label>إجمالي المبيعات</label><span class="metric-box en-digit" id="sum-gross-total">0</span></div>
-                <div class="metric-line"><label>المدفوع</label><span class="metric-box en-digit" id="sum-paid-total">0</span></div>
-                <div class="metric-line"><label>رسوم التوصيل</label><span class="metric-box en-digit" id="sum-service-total">0</span></div>
-                <div class="metric-line" id="summary-profit-row"><label>الأرباح</label><span class="metric-box m-blue en-digit" id="sum-profits-total">0</span></div>
-                <div class="metric-line"><label>خصم الفواتير</label><span class="metric-box m-red en-digit" id="sum-invoice-discounts">0</span></div>
-                <div class="metric-line"><label>خصم الأصناف</label><span class="metric-box m-red en-digit" id="sum-item-discounts">0</span></div>
-                <div class="metric-line"><label>المرتجعات</label><span class="metric-box m-red en-digit" id="sum-returns-total">0</span></div>
-                <div class="metric-line"><label>المصروفات</label><span class="metric-box m-red en-digit" id="sum-expenses-total" title="اضغط لتعديل مصروفات الوردية">0</span></div>
-                <div class="metric-line is-net"><label>الصافي</label><span class="metric-box en-digit" id="sum-net-total">0</span></div>
-            </div>
-        </div>
     </footer>
 </div>
 
@@ -337,6 +393,7 @@
 <script src="/vendor/jquery/jquery-3.6.0.min.js"></script>
 <script src="/vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="/vendor/sweetalert2/sweetalert2.all.min.js"></script>
+<script src="/js/nextstore-item-find.js"></script>
 <script>
 $(function () {
     const archiveSettings = @json($systemSettings);
@@ -364,6 +421,7 @@ $(function () {
 
     /* ══════════════════════════════════════════ الحالة ══════════════════════════════════════════ */
     let orders = [];
+    let itemHit = null; // بحث بباركود صنف: الفواتير فيها الصنف من كل الأرشيف (من غير فلتر التاريخ/الوردية)
     let shiftExpenses = 0;
     let selectedOrderId = null;
     let currentDate = new Date();
@@ -496,6 +554,7 @@ $(function () {
 
     /* ══ تحميل الفواتير من قاعدة البيانات ══ */
     async function loadOrdersFromServer() {
+        if (itemHit) return renderArchive();
         if (isLoading) {
             reloadAfterCurrentRequest = true;
             return;
@@ -736,7 +795,7 @@ $(function () {
             ['المدفوع', money(t.paid)], ['عدد الفواتير الآجلة', t.dueCount], ['المتبقي آجل', money(t.due)],
             ['المصروفات', money(shiftExpenses)], ['إجمالي صافي', money(t.paid - t.returns - shiftExpenses)]
         ];
-        if (showProfits) summary.push(['التكلفة', money(t.cost)], ['الأرباح', money(t.profit)]);
+        if (showProfits) summary.push(['التكلفة', money(t.cost)], ['ربح المبيعات (قبل المصروفات والجرد)', money(t.profit)]);
         const captions = { orderType: 'حسب نوع الطلب', createdBy: 'حسب الكاشير', safe: 'حسب الخزنة', courier: 'حسب المندوب' };
         const tables = [{ caption: 'الإحصائيات العامة', columns: ['البيان', 'القيمة'], rows: summary.map(r => r.map(String)) }];
         Object.entries(groups).forEach(([key, g]) => {
@@ -782,6 +841,7 @@ $(function () {
 
         const filtered = lastFilteredOrders = orders.filter(ord => {
             if (Boolean(ord.deleted) !== showDeleted) return false;
+            if (itemHit) return true;
             // عند اختيار وردية (المفتوحة أو وردية محددة) التاريخ لا يُطبق: الوردية ممكن تعدّي منتصف الليل
             const byDate = fShift === 'all' || fShift === 'latest';
             if (byDate && periodMode === 'day'    && ord.date !== dayIso)                   return false;
@@ -822,15 +882,15 @@ $(function () {
                     ? `<span class="en-digit">${escapeHtml(ord.closedAt)}</span>`
                     : `<span class="text-warning fw-bold">معلق</span>`;
                 return `
-                <tr class="archive-row ${String(ord.id) === String(selectedOrderId) ? 'active-row' : ''} ${ord.deleted ? 'deleted-row' : ''}" data-id="${escapeHtml(ord.id)}">
+                <tr class="archive-row ${String(ord.id) === String(selectedOrderId) ? 'active-row' : ''} ${ord.deleted ? 'deleted-row' : ''} ${ord.item_exact ? 'nsif-exact' : ''}" data-id="${escapeHtml(ord.id)}">
                     <td class="en-digit text-muted">${idx + 1}</td>
-                    <td class="en-digit fw-bold">${hl(ord.orderNo)}</td>
+                    <td class="en-digit fw-bold">${hl(ord.orderNo)}${Number(ord.returnsValue) > 0 ? '<span class="ret-tag" title="اتعمل عليها مرتجع — افتحها تشوف قبل وبعد">مرتجع</span>' : ''}</td>
                     <td>${typeBadge(ord.orderType)}</td>
                     <td class="en-digit" style="font-size:11.5px;">${escapeHtml(ord.createdAt)}</td>
                     <td style="font-size:11.5px;">${closedAt}</td>
                     <td class="text-start" title="${escapeHtml(ord.customerAddress || '')}">${hl(ord.customerName)}</td>
                     <td class="en-digit">${ord.customerPhone ? hl(ord.customerPhone) : '—'}</td>
-                    <td class="text-muted text-start" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;">${hl(ord.snippet)}</td>
+                    <td class="text-muted text-start" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;">${itemHit ? NSItemFind.cell(ord, itemHit.item_match) : hl(ord.snippet)}</td>
                     <td class="en-digit">${ord.qty}</td>
                     <td class="en-digit">${formatMoney(m.gross)}<span class="money-unit">ج</span></td>
                     <td class="en-digit">${formatMoney(m.service)}<span class="money-unit">ج</span></td>
@@ -898,6 +958,25 @@ $(function () {
             }
             renderArchive();
         });
+
+    // باركود صنف/ميزان + Enter ← كل الفواتير اللي فيها الصنف (الوزن نفسه فوق)، و"رجوع" أو تغيير البحث يرجّع الأرشيف العادي
+    const itemBar = document.getElementById('item-find-bar');
+    const leaveItem = () => { itemHit = null; NSItemFind.banner(itemBar, null); loadOrdersFromServer(); };
+    $('#filter-item-search').on('input', function () { if (itemHit && this.value.trim() !== itemHit.code) leaveItem(); });
+    $('#filter-item-search').on('keydown', async function (e) {
+        if (e.key !== 'Enter' || !NSItemFind.isCode(this.value)) return;
+        e.preventDefault();
+        const code = this.value.trim();
+        try {
+            const d = await NSItemFind.find(code);
+            if (!d.item_match) return NSItemFind.banner(itemBar, d, () => NSItemFind.banner(itemBar, null));
+            itemHit = { ...d, code };
+            orders = d.orders || [];
+            selectedOrderId = null;
+            NSItemFind.banner(itemBar, d, () => { $('#filter-item-search').val(''); leaveItem(); });
+            renderArchive();
+        } catch (err) { NSItemFind.banner(itemBar, { message: err.message }, () => NSItemFind.banner(itemBar, null)); }
+    });
 
     $('#toggle-deleted-orders').on('change', function () {
         selectedOrderId = null;

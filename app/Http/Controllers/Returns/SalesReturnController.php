@@ -26,60 +26,6 @@ class SalesReturnController extends Controller
         return view('returns.partial');
     }
 
-    // عرض شاشة سجل المرتجعات العام
-    public function logView()
-    {
-        return view('returns.index');
-    }
-
-    // =========================================================================
-    // 1. جلب كل حركات المرتجعات لشاشة سجل المرتجعات (/returns/log)
-    // =========================================================================
-    public function getReturnsLog()
-    {
-        $returns = SalesReturn::withTrashed()
-            ->with(['items', 'invoice'])
-            ->orderByDesc('id')
-            ->get()
-            ->map(function (SalesReturn $ret) {
-                $productsSummary = $ret->products_summary;
-                if (empty($productsSummary) && $ret->items->isNotEmpty()) {
-                    $productsSummary = $ret->items
-                        ->map(fn ($i) => trim($i->name . ' ' . ($i->barcode ?? '')))
-                        ->implode('، ');
-                }
-
-                return [
-                    'id' => (string) $ret->return_number,
-                    'dbId' => $ret->id,
-                    'invoiceNumber' => (string) $ret->invoice_number,
-                    'hasInvoice' => (bool) $ret->invoice,
-                    'originalDate' => $ret->original_date
-                        ? $ret->original_date->format('Y-m-d')
-                        : ($ret->invoice && $ret->invoice->invoice_date ? $ret->invoice->invoice_date->format('Y-m-d') : ''),
-                    'createdAt' => $ret->created_at
-                        ? $ret->created_at->toIso8601String()
-                        : ($ret->return_date ? $ret->return_date->format('Y-m-d') . 'T12:00:00' : now()->toIso8601String()),
-                    'customerName' => $ret->customer_name ?: 'عميل نقدي',
-                    'customerPhone' => $ret->customer_phone ?? '',
-                    'itemCount' => (int) ($ret->item_count ?: $ret->items->count()),
-                    'total' => (float) $ret->total,
-                    'cashRefund' => (float) $ret->cash_refund,
-                    'accountCredit' => (float) $ret->account_credit,
-                    'notes' => $ret->notes ?: ($ret->return_type === 'full' ? 'مرتجع كلي' : 'مرتجع جزئي'),
-                    'user' => $ret->user_name ?: 'مدير الفرع',
-                    'shift' => $ret->shift ?: 'morning',
-                    'products' => $productsSummary ?? '',
-                    'deleted' => $ret->trashed(),
-                ];
-            });
-
-        return response()->json([
-            'status' => 'success',
-            'returns' => $returns,
-        ]);
-    }
-
     // =========================================================================
     // 2. حذف حركة مرتجع (SoftDelete) وعكس أثرها من المخزون والفاتورة وحساب العميل
     // =========================================================================
@@ -96,6 +42,10 @@ class SalesReturnController extends Controller
             }
 
             $invoice = $salesReturn->invoice;
+            // الإلغاء رجّع للمخزن والدرج الباقي بعد المرتجع بس ← حذف المرتجع بعدها كان بيخصم المخزن تاني
+            if (!$invoice || SalesInvoice::onlyTrashed()->whereKey($salesReturn->sales_invoice_id)->exists()) {
+                return response()->json(['message' => 'الفاتورة دي ملغاة، ما ينفعش تحذف المرتجع بتاعها. رجّع الفاتورة الأول لو محتاج.'], 422);
+            }
 
             // عكس أثر المرتجع من المخزون (خصم الكمية التي كانت قد أُعيدت للمخزن) وتحديث حساب العميل
             if ($invoice) {
@@ -131,8 +81,8 @@ class SalesReturnController extends Controller
 
         $invoice = SalesInvoice::withTrashed()
             ->with(['items', 'returnTransactions.items'])
-            ->where('order_no', $invoiceNo)
-            ->orWhere('id', $invoiceNo)
+            ->where('order_no', $invoiceNo) // الرقم بس: "أو id" كان بيفتح فاتورة تانية الـ id بتاعها نفس الرقم
+            ->orderByRaw('deleted_at is not null')->orderByDesc('id')
             ->first();
 
         if (!$invoice) {
@@ -197,6 +147,7 @@ class SalesReturnController extends Controller
                 'name' => $item->name,
                 'barcode' => $item->barcode ?? '',
                 'quantity' => (float) $item->qty,
+                'whole' => self::whole($item) && (float) ($item->unit_factor ?: 1) <= 1, // بالقطعة: المرتجع عدد صحيح (العبوة بتتقبل نصها لو بيطلع قطع كاملة)
                 'returnedQty' => (float) $item->returned_qty,
                 'price' => (float) $item->price,
                 'netPrice' => (float) $item->qty > 0 ? round($invoice->lineNet($item) / (float) $item->qty, 4) : (float) $item->price,
@@ -210,6 +161,12 @@ class SalesReturnController extends Controller
     // =========================================================================
     // 4. حفظ أو تعديل حركة المرتجع الجزئي
     // =========================================================================
+    /** سطر بالقطعة (مش موزون ولا خوارج) ومتباع عدد صحيح */
+    private static function whole(SalesInvoiceItem $i): bool
+    {
+        return $i->quantity_type !== 'weight' && !$i->is_external && floor((float) $i->qty) == (float) $i->qty;
+    }
+
     public function savePartialReturn(Request $request)
     {
         $data = $request->validate([
@@ -218,8 +175,11 @@ class SalesReturnController extends Controller
             'notes' => 'nullable|string',
             'items' => 'required|array|min:1',
             'items.*.id' => 'required',
-            'items.*.quantity' => 'required|numeric|gt:0',
+            'items.*.quantity' => 'required|numeric|gte:0.001',
         ]);
+        // نفس السطر مكرر في الطلب ← سطر واحد بمجموع الكميات (وإلا كل نسخة بتتحسب لوحدها ويرجع أكتر من المباع)
+        $data['items'] = collect($data['items'])->groupBy(fn ($i) => (string) $i['id'])
+            ->map(fn ($g, $id) => ['id' => $id, 'quantity' => $g->sum(fn ($i) => (float) $i['quantity'])])->values()->all();
 
         return DB::transaction(function () use ($data) {
             $invoice = SalesInvoice::with(['items', 'returnTransactions.items'])
@@ -284,6 +244,10 @@ class SalesReturnController extends Controller
                 $maxAvailable = max(0, (float) $invItem->qty - $prevReturned);
                 $qtyToReturn = round((float) $reqItem['quantity'], 3);
 
+                $pieces = $qtyToReturn * max(1, (float) ($invItem->unit_factor ?: 1)); // نص كرتونة ×12 = 6 قطع مسموح
+                if (self::whole($invItem) && abs($pieces - round($pieces)) > 0.0005) {
+                    return response()->json(['message' => "الصنف ({$invItem->name}) بالقطعة: الكمية المرتجعة لازم عدد صحيح."], 422);
+                }
                 if ($qtyToReturn > ($maxAvailable + 0.0001)) {
                     return response()->json([
                         'message' => "الكمية المرتجعة للصنف ({$invItem->name}) تتجاوز الكمية المتاحة للإرجاع ({$maxAvailable})."

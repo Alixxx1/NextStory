@@ -754,8 +754,10 @@
         }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-inventory.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
-<body class="ns-erp">
+<body class="ns-erp inv-page">
 
     <header class="ns-header">
         <div class="ns-header-right">
@@ -1072,7 +1074,7 @@
             const y = dateObj.getFullYear();
             const m = String(dateObj.getMonth() + 1).padStart(2, '0');
             const d = String(dateObj.getDate()).padStart(2, '0');
-            return `${days[dateObj.getDay()]} ${toArabicDigits(`${y}/${m}/${d}`)}`;
+            return `${days[dateObj.getDay()]} ${y}/${m}/${d}`;
         }
 
         function toISODate(dateObj) {
@@ -1099,7 +1101,7 @@
                        String(p.barcode || '').toLowerCase().includes(cleanQ) ||
                        (p.categoryName || '').toLowerCase().includes(cleanQ);
             });
-            dropdownMatches = NSSearch.sort(dropdownMatches, cleanQ, p => ({ code: p.barcode, name: p.name, phones: (p.subUnits || []).map(u => u && u.barcode) }));
+            dropdownMatches = NSSearch.sort(dropdownMatches, cleanQ, p => ({ code: p.barcode, name: p.name, phones: (p.subUnits || []).map(u => u && u.barcode) })).slice(0, 60); // أول 60 بس: رسم آلاف الصفوف مع كل رقم باركود كان بيهنّج الشاشة
 
             if (dropdownMatches.length === 0) {
                 searchDropdownBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:12px; color:var(--ns-muted);">لا توجد أصناف مطابقة للبحث في المخزن</td></tr>`;
@@ -1233,7 +1235,7 @@
                     <tr>
                         <td colspan="13" style="padding: 55px 20px; text-align: center; color: var(--ns-muted);">
                             <i class="fa-solid fa-scale-balanced" style="font-size: 38px; color: #cbd5e1; margin-bottom: 8px; display: block;"></i>
-                            <div style="font-weight: 800; font-size: 14px;">ابحث عن الصنف في الشريط الأصفر بالأعلى (F3) أو اضغط "إدراج أصناف" للبدء في ضبط الأرصدة</div>
+                            <div style="font-weight: 800; font-size: 14px;">ابحث عن الصنف في خانة البحث فوق (F3) أو اضغط "إدراج أصناف" للبدء في ضبط الأرصدة</div>
                         </td>
                     </tr>
                 `;
@@ -1545,13 +1547,17 @@
             document.getElementById('lblCurrentDateArabic').textContent = formatArabicDateLabel(currentDocDate);
         });
 
+        // الباركود بيتكتب بسرعة: البحث بعد ما الكتابة تهدى 70ms (مش مع كل رقم)، وEnter بيحسمه فوراً
+        let searchTimer = null;
         yellowSearchInput.addEventListener('input', function () {
             this.value = toEnglishDigits(this.value);
             dropdownActiveIndex = 0;
-            renderYellowSearchDropdown(this.value);
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => { searchTimer = null; renderYellowSearchDropdown(this.value); }, 70);
         });
 
         yellowSearchInput.addEventListener('keydown', (e) => {
+            if (searchTimer && e.key === 'Enter') { clearTimeout(searchTimer); searchTimer = null; renderYellowSearchDropdown(yellowSearchInput.value); }
             if (searchDropdown.style.display !== 'block' || dropdownMatches.length === 0) return;
 
             if (e.key === 'ArrowDown') {

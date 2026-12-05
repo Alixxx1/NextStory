@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="/css/nextstore-erp.css">
     <link rel="stylesheet" href="/css/nextstore-reports.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp rp-page">
 
@@ -95,11 +96,13 @@
                 b: bar('توزيع المصروفات', [['أجور', e.wages, C.navy], ['تشغيل أخرى', e.other, C.gray], ['تأسيس', e.capital, C.amber]]),
             }; }],
             profits: ['حساب الأرباح', 'تقرير الدخل والأرباح', d => { const p = d.profits; return {
-                k: [['صافي المبيعات', p.netSales], ['تكلفة الأصناف', p.cogs, '', 'red'], ['ربح الأصناف', p.itemsProfit, 'هامش ' + pct(p.itemsProfit, p.storeSales)], ['مصروفات التشغيل', p.nonCapitalExpenses, '', 'red'], ['صافي الربح', p.netProfit, pct(p.netProfit, p.netSales) + ' من المبيعات', p.netProfit < 0 ? 'red' : 'due']],
+                k: [['صافي المبيعات', p.netSales], ['تكلفة الأصناف', p.cogs, '', 'red'], ['ربح الأصناف', p.itemsProfit, 'هامش ' + pct(p.itemsProfit, p.storeSales)], ['مصروفات التشغيل', p.nonCapitalExpenses, '', 'red'], ['عجز الجرد', p.countShortage, 'زيادة ' + p.countSurplus.toLocaleString('en'), 'red'], ['صافي الربح الحقيقي', p.netProfit, pct(p.netProfit, p.netSales) + ' من المبيعات', p.netProfit < 0 ? 'red' : 'due']],
                 s: [['من المبيعات لربح الأصناف', [['صافي المبيعات', p.netSales, '', 'كل الفواتير بعد المرتجعات'], p.externalSales > 0 && ['منها خوارج', -p.externalSales, 'sub', 'تتباع بتكلفتها'], p.deliveryIncome > 0 && ['منها خدمة توصيل', -p.deliveryIncome, 'sub'],
                         ['مبيعات أصناف المحل', p.storeSales, 'total', 'بعد الخصم والمرتجعات'], ['تكلفة الأصناف المباعة', -p.cogs, 'neg'], ['ربح الأصناف', p.itemsProfit, 'total pos']]],
-                    ['من ربح الأصناف للصافي', [['ربح الأصناف', p.itemsProfit], p.deliveryIncome > 0 && ['إيراد خدمة التوصيل', p.deliveryIncome, 'pos'], ['مجمل الربح', p.grossProfit, 'total'], ['مصروفات التشغيل', -p.nonCapitalExpenses, 'neg', 'غير تأسيسية'], ['صافي الربح', p.netProfit, 'final']]]],
-                b: bar('مبيعات المحل راحت فين', [['تكلفة الأصناف', p.cogs, C.gray], ['مصروفات التشغيل', Math.min(p.nonCapitalExpenses, Math.max(0, p.itemsProfit)), C.red], ['صافي ربح', Math.max(0, p.itemsProfit - p.nonCapitalExpenses), C.green]]),
+                    ['من ربح الأصناف للصافي', [['ربح الأصناف', p.itemsProfit], p.deliveryIncome > 0 && ['إيراد خدمة التوصيل', p.deliveryIncome, 'pos'], ['مجمل الربح', p.grossProfit, 'total'], ['مصروفات التشغيل', -p.nonCapitalExpenses, 'neg', 'غير تأسيسية'], ['ربح المبيعات بعد المصروفات', p.profitBeforeCount, 'total'],
+                        ['عجز الجرد', -p.countShortage, 'neg', 'بضاعة ناقصة من الرف بالتكلفة'], ['زيادة الجرد', p.countSurplus, 'pos', 'بالتكلفة'], ['صافي الربح الحقيقي', p.netProfit, 'final'],
+                        ['قيمة المخزون الحالية', p.inventoryValue, 'sub', 'بالتكلفة بعد التسويات']]]],
+                b: bar('مبيعات المحل راحت فين', [['تكلفة الأصناف', p.cogs, C.gray], ['مصروفات التشغيل', Math.min(p.nonCapitalExpenses, Math.max(0, p.itemsProfit)), C.red], ['عجز الجرد', Math.min(p.countShortage, Math.max(0, p.itemsProfit - p.nonCapitalExpenses)), C.amber], ['صافي ربح', Math.max(0, p.netProfit), C.green]]),
             }; }],
             customers: ['حساب العملاء', 'ملخص الحسابات — العملاء', d => { const c = d.customersAccount; return {
                 k: [['لنا عند العملاء', c.debit, 'مدين', 'due'], ['للعملاء عندنا', c.credit, 'دائن', 'red'], ['الصافي', c.net, c.net >= 0 ? 'لصالحنا' : 'علينا'], ['أرصدة أول المدة', c.opening]],
@@ -165,6 +168,7 @@
     })();
     </script>
     @include('partials.page-print', ['page' => 'profit_report'])
+    <script src="/js/nextstore-motion.js"></script>
     <script src="/js/nextstore-nav.js"></script>
     <script src="/js/nextstore-alerts.js"></script>
 </body>

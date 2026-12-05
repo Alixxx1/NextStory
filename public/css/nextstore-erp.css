@@ -150,3 +150,7 @@ body.ns-erp .date-control-bar h5 i, body.ns-erp .page-header h5 i { color: var(-
 
 /* تنبيهات SweetAlert فوق أي نافذة مفتوحة (نوافذ الأصناف z-index 2000+) عشان رسائل الخطأ ما تستخباش وراها */
 .swal2-container { z-index: 5000 !important; }
+
+/* عميل ومورد (حساب موحّد) في قوايم العملاء والموردين */
+.pl-tag { display: inline-block; margin-inline-start: 6px; padding: 0 7px; border-radius: 999px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; font-size: 11px; font-weight: 800; text-decoration: none; vertical-align: middle; }
+.pl-tag:hover { background: #e0e7ff; color: #312e81; }

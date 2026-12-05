@@ -1,0 +1,89 @@
+/* NextStore - قسم المخزن (body.ns-erp.inv-page): بيتحمل بعد nextstore-erp.css */
+body.inv-page { --inv-line: #e2e8f0; --inv-b: #cbd5e1; --inv-muted: #64748b; --inv-navy: #17283d; --inv-green: #119744; --inv-green-d: #0d7a36; }
+body.inv-page, body.inv-page input, body.inv-page select, body.inv-page button { font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; }
+body.inv-page input[type=number], body.inv-page .en-digit, body.inv-page td.num, body.inv-page .itm-num { font-family: Arial, sans-serif !important; }
+
+/* نوافذ القسم: إطار رفيع وظل هادي بدل الإطار الكحلي العريض */
+body.inv-page .ns-modal-window, body.inv-page .custom-modal, body.inv-page .ns-modal { border: 1px solid var(--inv-b) !important; border-radius: 10px !important; box-shadow: 0 16px 40px rgba(15, 23, 42, .22) !important; background: #f8fafc !important; }
+body.inv-page .ns-modal-backdrop, body.inv-page .custom-modal-backdrop { background: rgba(15, 23, 42, .45) !important; }
+body.inv-page .ns-modal-header { padding: 10px 16px !important; font-size: 15px !important; }
+body.inv-page .ns-modal-footer { background: #fff !important; border-top: 1px solid var(--inv-line) !important; padding: 10px 16px !important; }
+body.inv-page .fieldset-box { border: 1px solid var(--inv-b) !important; border-radius: 8px !important; }
+
+/* تبويبات مسطحة بخط سفلي */
+body.inv-page .ns-tabs-header { border-bottom: 1px solid var(--inv-b) !important; gap: 2px !important; }
+body.inv-page .ns-tab-btn { background: none !important; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; color: var(--inv-muted) !important; padding: 7px 14px !important; margin-bottom: -1px; font-weight: 800; }
+body.inv-page .ns-tab-btn:hover { color: var(--inv-navy) !important; }
+body.inv-page .ns-tab-btn.active { color: var(--inv-green-d) !important; border-bottom-color: var(--inv-green) !important; background: none !important; }
+body.inv-page .ns-tab-pane { border: 1px solid var(--inv-b) !important; border-top: 0 !important; border-radius: 0 0 8px 8px !important; }
+
+/* ===== نافذة الصنف (إضافة/تعديل): شبكة واحدة من غير سكرول ===== */
+#itemFormModal .ns-modal-window { width: 1060px !important; max-width: 97vw !important; height: min(740px, 97vh); max-height: 97vh !important; }
+#itemFormModal .ns-modal-header { padding: 8px 16px !important; }
+#itemFormModal .ns-modal-footer { padding: 8px 16px !important; }
+#itemFormModal .itm-body { flex: 1; min-height: 0; padding: 10px 14px !important; gap: 8px !important; overflow-y: auto; }
+.itm-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 10px; }
+.itm-card { background: #fff; border: 1px solid var(--inv-b); border-radius: 8px; padding: 8px 12px 10px; min-width: 0; }
+.itm-card.itm-price { grid-column: 1 / -1; }
+.itm-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 800; color: var(--inv-navy); margin-bottom: 6px; min-height: 26px; }
+.itm-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.itm-prices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 12px; }
+.itm-prices.two { grid-template-columns: repeat(2, minmax(0, 260px)); margin-top: 10px; }
+.itm-f { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.itm-f.wide { grid-column: 1 / -1; }
+.itm-f > label { font-size: 12px; font-weight: 700; color: var(--inv-muted); margin: 0; }
+.itm-f > label b { color: #dc2626; }
+.itm-f .ns-control, .itm-f select { width: 100%; height: 34px !important; min-width: 0; }
+.itm-in { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.itm-in > .ns-control, .itm-in > select { flex: 1; }
+.itm-sq { width: 34px !important; height: 34px !important; padding: 0 !important; flex: none; }
+.itm-num { text-align: center; font-weight: 800 !important; }
+.itm-barcode { font-family: Arial, sans-serif !important; letter-spacing: 1px; text-align: center; font-weight: 800 !important; direction: ltr; }
+.itm-f.main .ns-control { border: 1.5px solid var(--inv-green) !important; color: var(--inv-green-d); font-size: 17px !important; }
+.itm-chk { display: inline-flex !important; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #334155; cursor: pointer; white-space: nowrap; margin: 0; }
+.itm-chk input { width: 15px; height: 15px; accent-color: var(--inv-green); margin: 0; }
+.itm-chk.danger { color: #b91c1c; }
+.itm-badge { font-size: 12px; font-weight: 800; color: var(--inv-green-d); background: #f0faf4; border: 1px solid #bfe5cd; border-radius: 999px; padding: 1px 10px; font-family: Arial, 'Cairo', sans-serif; }
+.itm-note { display: block; color: var(--inv-muted); font-weight: 700; font-size: 12px; margin-top: 6px; }
+/* النوع: أزرار متلاصقة بدل الراديو */
+.itm-seg { display: inline-flex !important; gap: 0 !important; border: 1px solid var(--inv-b); border-radius: 7px; overflow: hidden; flex-wrap: nowrap !important; }
+.itm-seg label { margin: 0 !important; cursor: pointer; gap: 0 !important; }
+.itm-seg input { position: absolute; opacity: 0; pointer-events: none; }
+.itm-seg span { display: block; padding: 3px 12px; font-size: 12px; font-weight: 700; color: #475569; border-inline-start: 1px solid var(--inv-line); }
+.itm-seg label:first-child span { border: 0; }
+.itm-seg input:checked + span { background: var(--inv-navy); color: #fff; }
+.itm-seg input:focus-visible + span { outline: 2px solid var(--inv-green); outline-offset: -2px; }
+.itm-tabs { flex: 1; min-height: 150px; display: flex; flex-direction: column; }
+.itm-tabs .ns-tab-pane { padding: 10px 12px !important; background: #fff; flex: 1; min-height: 0; overflow-y: auto; }
+.itm-tabs .ns-tab-pane:not(.active) { display: none; }
+.itm-opts { display: flex; gap: 16px; justify-content: space-between; }
+.itm-checks { display: flex; flex-direction: column; gap: 10px; }
+#itemFormModal .image-uploader-card { width: 220px; border: 1px solid var(--inv-b); background: #f8fafc; border-radius: 8px; padding: 8px; text-align: center; }
+#itemFormModal .image-preview-box { height: 112px; background: #fff; border: 1px dashed var(--inv-b); border-radius: 6px; margin-bottom: 6px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#itemFormModal .image-preview-box i { font-size: 30px !important; color: #94a3b8 !important; }
+#itemFormModal .image-uploader-card .ns-action-btn { height: 30px !important; font-size: 12px !important; flex: 1; }
+#itemFormModal .readonly-qty-box { background: #f1f5f9 !important; font-family: Arial, sans-serif !important; text-align: center; }
+@media (max-width: 860px) { .itm-grid, .itm-fields { grid-template-columns: 1fr; } .itm-prices { grid-template-columns: 1fr 1fr; } .itm-opts { flex-direction: column; } }
+body.inv-page a.side-btn { text-decoration: none; }
+
+/* ===== أشرطة الصفحات القديمة: أبيض هادي بدل الأخضر/الأصفر/الأزرق ===== */
+body.inv-page .header-meta-ribbon { background: #f8fafc !important; background-image: none !important; border: 1px solid var(--inv-line); }
+body.inv-page .meta-label { color: var(--inv-navy) !important; }
+body.inv-page .yellow-search-input, body.inv-page .in-table-search-input { background: #fff !important; color: #0f172a !important; border: 1px solid var(--inv-b) !important; border-radius: 7px !important; font-weight: 700 !important; box-shadow: none !important; }
+body.inv-page .yellow-search-input::placeholder, body.inv-page .in-table-search-input::placeholder { color: #64748b !important; }
+body.inv-page .yellow-search-input:focus, body.inv-page .in-table-search-input:focus { border-color: var(--inv-green) !important; box-shadow: 0 0 0 3px rgba(17, 151, 68, .12) !important; outline: none; }
+body.inv-page .date-stepper-text { font-family: Arial, 'Cairo', sans-serif; }
+body.inv-page .bottom-control-dock { background: #fff !important; border-top: 1px solid var(--inv-b) !important; }
+body.inv-page .ns-header h1 { white-space: nowrap; }
+body.inv-page .ns-header a, body.inv-page .ns-header button { white-space: nowrap; }
+/* شريط نوع الأمر/الإذن (توريد/صرف): أبيض بخط جانبي ملون بدل البانر الأزرق */
+body.inv-page .order-type-banner, body.inv-page .perm-type-banner { background: #fff !important; color: var(--inv-navy) !important; border-bottom: 1px solid var(--inv-b); box-shadow: inset -4px 0 0 #1d4ed8; }
+body.inv-page .order-type-banner.issue-mode, body.inv-page .perm-type-banner.issue-mode { box-shadow: inset -4px 0 0 #a16207; }
+body.inv-page .order-type-banner *, body.inv-page .perm-type-banner * { text-shadow: none !important; }
+body.inv-page .btn-ns-primary { background: var(--inv-green) !important; transform: none !important; box-shadow: none !important; }
+body.inv-page .btn-ns-primary:hover { background: var(--inv-green-d) !important; }
+body.inv-page .btn-ns-navy, body.inv-page .btn-recalc { background: #fff !important; color: #1e293b !important; border: 1px solid var(--inv-b) !important; box-shadow: none !important; }
+body.inv-page .btn-ns-navy:hover, body.inv-page .btn-recalc:hover { background: #f8fafc !important; border-color: #94a3b8 !important; }
+body.inv-page .mode-switcher-pills { background: #f1f5f9 !important; border: 1px solid var(--inv-b) !important; border-radius: 8px !important; padding: 2px !important; }
+body.inv-page .mode-pill-btn { background: transparent !important; color: #475569 !important; border: 0 !important; opacity: 1 !important; box-shadow: none !important; }
+body.inv-page .mode-pill-btn.active { background: #fff !important; color: var(--inv-navy) !important; box-shadow: 0 1px 2px rgba(15, 23, 42, .12) !important; }

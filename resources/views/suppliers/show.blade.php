@@ -4,1501 +4,483 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>حساب مورد | NextStore SaaS</title>
-
+    <title>كشف حساب مورد | NextStore</title>
     <link rel="stylesheet" href="/vendor/bootstrap/bootstrap.rtl.min.css">
     <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="/vendor/sweetalert2/sweetalert2.min.css">
-
-    <style>
-        :root {
-            --primary: #119744;
-            --primary-dark: #0d7a35;
-            --dark: #17283d;
-            --dark-2: #223d59;
-            --bg-color: #eef2f5;
-            --border-color: #dce1e6;
-            --danger: #dc3545;
-            --warning: #d97706;
-        }
-
-        body {
-            background-color: var(--bg-color);
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            height: 100vh;
-            overflow: hidden;
-            padding: 12px;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .en-digit, .numeric-input {
-            font-family: Arial, Helvetica, sans-serif !important;
-            direction: ltr !important;
-            unicode-bidi: isolate;
-            font-variant-numeric: tabular-nums;
-            font-weight: 800;
-        }
-
-        /* 1. الهيدر العلوي */
-        .account-header {
-            background: #ffffff;
-            border-radius: 10px;
-            padding: 10px 18px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 15px;
-            border: 1px solid var(--border-color);
-            border-right: 5px solid var(--primary);
-            box-shadow: 0 2px 6px rgba(0,0,0,0.03);
-        }
-        .account-title {
-            font-weight: 900;
-            color: var(--dark);
-            margin: 0;
-            font-size: 20px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            white-space: nowrap;
-        }
-        .account-header-actions {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            flex: 1;
-            justify-content: flex-end;
-            flex-wrap: wrap;
-        }
-
-        .account-search-wrap { position: relative; width: 100%; max-width: 440px; }
-        .account-search {
-            display: flex; align-items: center; gap: 8px; padding: 4px 10px;
-            border: 2px solid #ced4da; border-radius: 7px; background: #fff; transition: 0.2s;
-        }
-        .account-search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(17,151,68,0.12); }
-        .account-search input { width: 100%; border: 0; outline: 0; font-weight: 700; font-size: 14px; padding: 4px; }
-        .shortcut-badge {
-            background: #e9ecef; color: #495057; font-size: 12px; font-weight: 800;
-            padding: 2px 7px; border-radius: 4px; border: 1px solid #ccc; white-space: nowrap;
-        }
-        .account-search-results {
-            display: none; position: absolute; top: calc(100% + 5px); right: 0; left: 0; z-index: 50;
-            max-height: 300px; overflow-y: auto; border: 1px solid var(--border-color);
-            border-radius: 8px; background: #fff; box-shadow: 0 12px 28px rgba(23,40,61,0.18);
-        }
-        .account-search-result {
-            display: flex; justify-content: space-between; align-items: center;
-            padding: 10px 14px; cursor: pointer; border-bottom: 1px solid #f1f5f9; transition: 0.12s;
-        }
-        .account-search-result:last-child { border-bottom: 0; }
-        .account-search-result:hover, .account-search-result.active { background: #eaf6ee; color: #14532d; }
-
-        .exit-btn {
-            background-color: var(--danger); color: white; font-weight: bold;
-            padding: 7px 18px; border-radius: 6px; border: none; transition: 0.2s;
-            display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
-        }
-        .exit-btn:hover { background-color: #bb2d3b; color: white; }
-
-        /* 2. كارت بيانات المورد العلوية */
-        .supplier-info-card {
-            background: linear-gradient(to left, #eaf6ee, #f4fbf7);
-            border: 1px solid #c3e6cb; border-radius: 10px; padding: 12px 18px;
-            display: flex; align-items: center; justify-content: space-between;
-            gap: 16px; flex-wrap: wrap; box-shadow: 0 2px 6px rgba(0,0,0,0.02);
-        }
-        .supplier-info-grid {
-            display: grid; grid-template-columns: repeat(4, minmax(180px, 1fr));
-            gap: 10px 16px; flex: 1;
-        }
-        .info-group { display: flex; align-items: center; gap: 8px; }
-        .info-group label { width: 65px; flex: 0 0 65px; font-size: 13px; font-weight: 800; color: #334155; margin: 0; }
-        .info-group input {
-            width: 100%; border: 1px solid #cbd5e1; padding: 6px 10px;
-            border-radius: 6px; font-weight: 800; font-size: 14px; background-color: #fff; color: var(--dark);
-        }
-
-        .supplier-card-side { display: flex; align-items: center; gap: 12px; }
-        .supplier-balance-badge {
-            display: flex; flex-direction: column; justify-content: center; align-items: center;
-            min-width: 195px; padding: 7px 18px; border: 2px solid #b9d8c4;
-            border-radius: 8px; background: #ffffff; box-shadow: 0 2px 4px rgba(0,0,0,0.03);
-        }
-        .supplier-balance-badge span { font-size: 12px; font-weight: 800; color: #64748b; }
-        .supplier-balance-badge strong { font-size: 20px; font-weight: 900; }
-
-        /* 3. الحاوية الرئيسية */
-        .filters-tabs-container {
-            background: #ffffff; border-radius: 10px; border: 1px solid var(--border-color);
-            box-shadow: 0 2px 10px rgba(0,0,0,0.04); display: flex; flex-direction: column;
-            flex-grow: 1; overflow: hidden; min-height: 0;
-        }
-
-        .date-filter-bar {
-            padding: 10px 16px; background: #f8f9fa; border-bottom: 1px solid var(--border-color);
-            display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-        }
-        .date-input-group {
-            display: flex; align-items: center; gap: 6px; background: #fff;
-            padding: 4px 10px; border: 1px solid #ced4da; border-radius: 6px;
-        }
-        .date-input-group input { border: none; outline: none; font-weight: 800; width: 125px; font-size: 14px; }
-
-        .inner-table-search {
-            display: flex; align-items: center; gap: 6px; background: #fff;
-            border: 1px solid #ced4da; border-radius: 6px; padding: 4px 10px; min-width: 240px;
-        }
-        .inner-table-search input { border: 0; outline: 0; width: 100%; font-size: 13.5px; font-weight: 700; }
-
-        .custom-tabs {
-            display: flex; gap: 4px; padding: 6px 12px 0;
-            border-bottom: 2px solid var(--primary); background: #f1f5f9; overflow-x: auto;
-        }
-        .custom-tab {
-            display: inline-flex; align-items: center; gap: 7px; padding: 10px 15px;
-            font-weight: 800; font-size: 13.5px; color: #475569; background: transparent;
-            border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0;
-            cursor: pointer; white-space: nowrap; transition: 0.18s ease;
-        }
-        .custom-tab:hover { background: #e2e8f0; color: var(--dark); }
-        .custom-tab.active {
-            color: var(--primary); background: #ffffff; border-color: var(--border-color);
-            box-shadow: 0 -2px 6px rgba(0,0,0,0.03); position: relative; top: 2px; padding-bottom: 12px;
-        }
-        .tab-count-badge {
-            font-size: 11px; padding: 1px 6px; border-radius: 10px; background: #e2e8f0; color: #334155;
-        }
-        .custom-tab.active .tab-count-badge { background: #dcfce7; color: var(--primary-dark); }
-
-        /* 4. منطقة المحتوى والملخص الجانبي */
-        .tab-content-area { display: flex; flex-grow: 1; overflow: hidden; min-height: 0; }
-        .data-grid-section { flex-grow: 1; overflow-y: auto; padding: 14px; background: #fff; }
-
-        .account-table-wrap { overflow: auto; border: 1px solid var(--border-color); border-radius: 8px; }
-        .account-table { width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; min-width: 780px; }
-        .account-table th {
-            background: linear-gradient(115deg, var(--dark) 0%, var(--dark-2) 100%);
-            color: #ffffff; position: sticky; top: 0; padding: 11px 10px;
-            font-size: 13px; font-weight: 700; text-align: center; border-left: 1px solid #334e68; z-index: 5;
-        }
-        .account-table td {
-            padding: 10px; text-align: center; vertical-align: middle;
-            border-bottom: 1px solid #e9ecef; border-left: 1px solid #e9ecef;
-            font-size: 14px; font-weight: 700; color: #2c3e50;
-        }
-        .account-table tbody tr:nth-child(even) > td { background: #f8fafb; }
-        .account-table tbody tr:hover > td { background: #eaf6ee; }
-        .account-table tbody tr.purchase-invoice-row { cursor: pointer; }
-
-        .summary-cards { display: grid; grid-template-columns: repeat(3, minmax(170px, 1fr)); gap: 12px; }
-        .summary-card {
-            padding: 14px 16px; border: 1px solid #dce1e6;
-            border-right: 4px solid var(--primary); border-radius: 8px; background: #f8fafb;
-        }
-        .summary-card.card-danger { border-right-color: var(--danger); }
-        .summary-card.card-dark { border-right-color: var(--dark); }
-        .summary-card span { display: block; color: #64748b; font-size: 13px; font-weight: 800; }
-        .summary-card strong { display: block; margin-top: 6px; font-size: 21px; color: var(--dark); }
-
-        .extra-inventory-metrics {
-            display: grid; grid-template-columns: repeat(3, minmax(160px, 1fr));
-            gap: 12px; margin-top: 12px; padding: 12px;
-            background: #fffbeb; border: 1px dashed #f59e0b; border-radius: 8px;
-        }
-        .extra-metric-item {
-            display: flex; justify-content: space-between; align-items: center;
-            background: #fff; padding: 8px 12px; border-radius: 6px;
-            border: 1px solid #fde68a; font-size: 13px; font-weight: 800;
-        }
-
-        /* الملخص الجانبي الثابت */
-        .side-summary {
-            width: 310px; flex: 0 0 310px; background: #f8fafb;
-            border-right: 2px solid var(--border-color); padding: 15px;
-            display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
-        }
-        .side-summary-title {
-            font-weight: 900; color: var(--dark); font-size: 15px;
-            padding-bottom: 8px; border-bottom: 2px solid var(--primary); margin-bottom: 2px;
-        }
-        .summary-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-        .summary-row label { font-size: 13px; font-weight: 800; color: #334155; margin: 0; }
-        .summary-row input {
-            width: 135px; text-align: center; font-weight: 900; font-size: 15px;
-            border: 1px solid #cbd5e1; background: #fff; padding: 5px 8px; border-radius: 6px; color: var(--dark);
-        }
-        .summary-row.final-balance { padding-top: 8px; border-top: 2px dashed #cbd5e1; }
-        .summary-row.final-balance input {
-            background-color: #fff3cd; color: #b45309; border: 2px solid #f59e0b; font-size: 17px;
-        }
-
-        .btn-pay {
-            background-color: var(--primary); color: white; font-weight: 800;
-            border: none; padding: 10px 14px; border-radius: 7px; width: 100%; transition: 0.2s;
-        }
-        .btn-pay:hover { background-color: var(--primary-dark); color: #fff; }
-
-        .account-note {
-            margin-top: auto; padding: 10px; border: 1px solid #cbd5e1;
-            border-radius: 7px; background: #fff; color: #475569; font-size: 11.5px; font-weight: 700; line-height: 1.5;
-        }
-        .account-empty {
-            display: grid; min-height: 220px; place-content: center; gap: 8px; color: #64748b; text-align: center;
-        }
-        .account-empty i { font-size: 36px; color: #94a3b8; }
-
-        .supplier-picker-row { cursor: pointer; transition: 0.12s; }
-        .supplier-picker-row:hover > td, .supplier-picker-row.active-picker-row > td {
-            background-color: #c9f0d5 !important; color: #14532d; font-weight: 800;
-        }
-
-        @media (max-width: 992px) {
-            body { height: auto; overflow: auto; }
-            .supplier-info-grid { grid-template-columns: repeat(2, 1fr); }
-            .tab-content-area { flex-direction: column; }
-            .side-summary { width: 100%; flex: 0 0 auto; border-right: 0; border-top: 2px solid var(--border-color); }
-            .summary-cards, .extra-inventory-metrics { grid-template-columns: 1fr; }
-        }
-
-        @media print {
-            .account-header, .date-filter-bar, .custom-tabs, .btn-pay, #btn-open-settlement, #btn-edit-supplier, .modal {
-                display: none !important;
-            }
-            body { height: auto; overflow: visible; background: #fff; padding: 0; }
-            .filters-tabs-container, .tab-content-area, .data-grid-section { overflow: visible; border: 0; box-shadow: none; }
-        }
-    </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <style>
+        body.ns-erp { height: 100vh; overflow: hidden; display: flex; flex-direction: column; font-family: Cairo, Tahoma, sans-serif; }
+        .en { font-family: Arial, sans-serif !important; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+        .ns-header { flex-wrap: wrap; }
+        .sp-search { position: relative; width: 320px; }
+        .sp-search .ns-control { width: 100%; padding-inline: 10px 44px; }
+        .sp-search kbd { position: absolute; left: 8px; top: 9px; }
+        .sp-results { display: none; position: absolute; top: calc(100% + 4px); inset-inline: 0; z-index: 50; max-height: 300px; overflow-y: auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; }
+        .sp-results div { display: flex; justify-content: space-between; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid #f1f5f9; font-weight: 700; font-size: 13.5px; }
+        .sp-results div.active, .sp-results div:hover { background: #f0faf4; }
+        .sp-box { margin: 0 12px 8px; background: #fff; border: 1px solid #d5dde6; border-radius: 10px; }
+        .sp-info { display: flex; align-items: center; gap: 22px; padding: 10px 16px; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; font-size: 13.5px; }
+        .sp-info .nm { font-size: 18px; font-weight: 800; color: #17283d; }
+        .sp-info span { color: #64748b; } .sp-info b { color: #1e293b; }
+        .sp-bal { margin-inline-start: auto; text-align: left; }
+        .sp-bal small { display: block; color: #64748b; font-weight: 700; }
+        .sp-bal strong { font: 700 22px Arial, sans-serif; }
+        .sp-kpis { display: grid; grid-template-columns: repeat(7, 1fr); }
+        .sp-kpis div { padding: 8px 14px; border-inline-start: 1px solid #e2e8f0; }
+        .sp-kpis div:first-child { border: 0; }
+        .sp-kpis small { display: block; color: #64748b; font-weight: 700; font-size: 12px; }
+        .sp-kpis b { font: 700 17px Arial, sans-serif; color: #1e293b; }
+        .sp-kpis .last { background: #f8fafc; } .sp-kpis .last b { color: #17283d; }
+        .sp-main { flex: 1; min-height: 0; margin: 0 12px 12px; background: #fff; border: 1px solid #d5dde6; border-radius: 10px; display: flex; flex-direction: column; }
+        .sp-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; }
+        .sp-bar .ns-control { width: 130px; }
+        .sp-bar .ns-action-btn.ic { width: 38px; padding: 0 !important; }
+        .sp-tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid #cbd5e1; background: #f8fafc; overflow-x: auto; }
+        .sp-tabs button { border: 0; background: none; padding: 9px 14px; font-weight: 800; font-size: 13.5px; color: #475569; border-bottom: 2px solid transparent; white-space: nowrap; }
+        .sp-tabs button.active { color: #119744; border-bottom-color: #119744; }
+        .sp-tabs button em { font: normal 700 11px Arial, sans-serif; color: #64748b; margin-inline-start: 4px; }
+        .sp-body { flex: 1; overflow: auto; }
+        .ns-items-table { width: 100%; margin: 0; }
+        .ns-items-table th, .ns-items-table td { text-align: center; }
+        .ns-items-table td.t { text-align: right; }
+        .ns-items-table td.en { width: 1%; white-space: nowrap; min-width: 110px; }
+        .ns-items-table td small { color: #64748b; }
+        .ns-items-table tr.open-row td { background: #f8fafc !important; font-weight: 800; }
+        .ns-items-table tr.inv { cursor: pointer; }
+        .sp-tag { display: inline-block; min-width: 70px; padding: 1px 8px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 12px; font-weight: 700; color: #334155; background: #fff; }
+        .neg { color: #b91c1c; }
+        .sp-empty { padding: 50px; text-align: center; color: #64748b; font-weight: 700; }
+        .sp-more { display: block; margin: 10px auto; }
+        .picker-row { cursor: pointer; } .picker-row.active > td { background: #dcfce7 !important; }
+        @media (max-width: 1100px) { body.ns-erp { height: auto; overflow: auto; } .sp-kpis { grid-template-columns: repeat(4, 1fr); } .sp-search { width: 100%; } }
+        @media print { .ns-header, .sp-bar, .sp-tabs, .modal, .sp-more { display: none !important; } body.ns-erp { height: auto; overflow: visible; } }
+    </style>
+    <link rel="stylesheet" href="/css/nextstore-statement.css?v={{ @filemtime(public_path('css/nextstore-statement.css')) }}">
+    <link href="/vendor/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
-<body class="ns-erp">
+<body class="ns-erp st-page">
 
-    {{-- 1. الهيدر العلوي --}}
-    <div class="account-header">
-        <h4 class="account-title">
-            <i class="fas fa-file-invoice-dollar text-success"></i>
-            <span>حساب وكشف تعاملات المورد</span>
-        </h4>
-
-        <div class="account-header-actions">
-            <button type="button" class="btn btn-success fw-bold" id="btn-record-payment-top">
-                <i class="fas fa-arrow-up me-1"></i> دفع للمورد
-            </button>
-            <button type="button" class="btn btn-info text-white fw-bold" id="btn-record-collection-top">
-                <i class="fas fa-arrow-down me-1"></i> تحصيل من المورد
-            </button>
-
-            <button type="button" class="btn btn-warning fw-bold d-flex align-items-center gap-2" id="btn-open-supplier-picker" title="اختيار مورد من القائمة (F2)">
-                <i class="fas fa-truck-field"></i>
-                <span>اختيار مورد (F2)</span>
-            </button>
-
-            <div class="account-search-wrap">
-                <div class="account-search">
-                    <i class="fas fa-search text-muted"></i>
-                    <input type="search" id="account-supplier-search" placeholder="بحث سريع باسم المورد أو الكود أو التليفون..." autocomplete="off">
-                    <span class="shortcut-badge">F3</span>
-                </div>
-                <div class="account-search-results" id="account-supplier-results"></div>
-            </div>
-
-            <button type="button" class="btn btn-primary fw-bold d-flex align-items-center gap-2" id="btn-open-payments-report" title="فتح تقرير دفعات الموردين الكامل">
-                <i class="fas fa-money-bill-transfer"></i>
-                <span>تقرير الدفعات</span>
-            </button>
-
-            <button class="exit-btn" id="btn-close-account" type="button" title="الرجوع للصفحة السابقة (Esc)">
-                <i class="fas fa-arrow-right-from-bracket"></i>
-                <span>خروج (Esc)</span>
-            </button>
-        </div>
+<div class="ns-header">
+    <h1><i class="fas fa-file-invoice-dollar"></i> كشف حساب مورد</h1>
+    <div class="sp-search">
+        <input type="search" class="ns-control" id="sup-search" placeholder="بحث باسم المورد أو الكود أو التليفون" autocomplete="off">
+        <kbd>F3</kbd>
+        <div class="sp-results" id="sup-results"></div>
     </div>
-
-    {{-- 2. كارت بيانات المورد --}}
-    <div class="supplier-info-card">
-        <div class="supplier-info-grid">
-            <div class="info-group">
-                <label>اسم الشركة:</label>
-                <input type="text" id="supplier-company" readonly>
-            </div>
-            <div class="info-group">
-                <label>المسؤول:</label>
-                <input type="text" id="supplier-name" readonly>
-            </div>
-            <div class="info-group">
-                <label>التليفون:</label>
-                <input type="text" class="en-digit" id="supplier-phone" readonly>
-            </div>
-            <div class="info-group">
-                <label>العنوان:</label>
-                <input type="text" id="supplier-address" readonly>
-            </div>
-        </div>
-
-        <div class="supplier-card-side">
-            <button class="btn btn-outline-success bg-white fw-bold px-3 py-2" id="btn-edit-supplier" type="button">
-                <i class="fas fa-pen-to-square me-1"></i> تعديل البيانات
-            </button>
-            <div class="supplier-balance-badge">
-                <span id="supplier-balance-label">قيمة الحساب (دائن)</span>
-                <strong class="en-digit text-success" id="supplier-balance-display">0.00 ج.م</strong>
-            </div>
-        </div>
+    <button class="ns-action-btn" id="btn-picker"><i class="fas fa-list"></i> اختيار مورد (F2)</button>
+    <div class="ms-auto d-flex gap-2 flex-wrap">
+        <button class="ns-action-btn" id="btn-report"><i class="fas fa-money-bill-transfer"></i> تقرير الدفعات</button>
+        <button class="ns-action-btn" id="btn-print"><i class="fas fa-print"></i> طباعة</button>
+        <button class="ns-action-btn" id="btnExit"><i class="fas fa-sign-out-alt"></i> خروج (Esc)</button>
     </div>
+</div>
 
-    {{-- 3. شريط الفلاتر والتابات والبيانات --}}
-    <div class="filters-tabs-container">
-        <div class="date-filter-bar">
-            <span class="fw-bold text-dark"><i class="fas fa-calendar-days text-success me-1"></i> تحديد التاريخ:</span>
-            <div class="date-input-group">
-                <span class="text-muted small fw-bold">من</span>
-                <input type="date" class="en-digit" id="account-date-from">
-            </div>
-            <div class="date-input-group">
-                <span class="text-muted small fw-bold">إلى</span>
-                <input type="date" class="en-digit" id="account-date-to">
-            </div>
-            <button class="btn btn-sm btn-success fw-bold px-3" id="btn-apply-account-filter">
-                <i class="fas fa-filter me-1"></i> بحث بالتاريخ
-            </button>
-            <button class="btn btn-sm btn-outline-secondary bg-white fw-bold" id="btn-reset-account-filter">
-                كل الفترة
-            </button>
-
-            <div class="inner-table-search ms-auto">
-                <i class="fas fa-magnifying-glass text-muted"></i>
-                <input type="text" id="inner-record-search" placeholder="فلترة داخل السجل المعروض...">
-            </div>
-
-            <button class="btn btn-sm btn-outline-dark bg-white fw-bold px-3" id="btn-print-account">
-                <i class="fas fa-print me-1"></i> طباعة الملخص
-            </button>
+<div class="sp-box">
+    <div class="sp-info">
+        <div class="nm" id="i-name">-</div>
+        <div><span>الكود</span> <b class="en" id="i-code">-</b></div>
+        <div><span>المسؤول</span> <b id="i-contact">-</b></div>
+        <div><span>التليفون</span> <b class="en" id="i-phone">-</b></div>
+        <div><span>العنوان</span> <b id="i-address">-</b></div>
+        <div class="sp-acts">
+            <button class="ns-action-btn primary-green" id="btn-pay"><i class="fas fa-arrow-up"></i> دفع للمورد (F4)</button>
+            <button class="ns-action-btn" id="btn-collect"><i class="fas fa-arrow-down"></i> تحصيل من المورد</button>
+            <button class="ns-action-btn" id="btn-settle"><i class="fas fa-scale-balanced"></i> تسوية</button>
+            <button class="ns-action-btn" id="btn-edit"><i class="fas fa-pen"></i> تعديل البيانات</button>
         </div>
-
-        <div class="custom-tabs" role="tablist">
-            <button class="custom-tab active" type="button" data-tab="summary">
-                <i class="fas fa-chart-pie"></i> ملخص
-            </button>
-            <button class="custom-tab" type="button" data-tab="orders">
-                <i class="fas fa-file-invoice"></i> سجل الطلبات <span class="tab-count-badge en-digit" id="count-orders">0</span>
-            </button>
-            <button class="custom-tab" type="button" data-tab="items">
-                <i class="fas fa-boxes-stacked"></i> سجل الأصناف <span class="tab-count-badge en-digit" id="count-items">0</span>
-            </button>
-            <button class="custom-tab" type="button" data-tab="returns">
-                <i class="fas fa-rotate-left"></i> سجل المرتجعات <span class="tab-count-badge en-digit" id="count-returns">0</span>
-            </button>
-            <button class="custom-tab" type="button" data-tab="payments">
-                <i class="fas fa-money-bill-transfer"></i> سجل الدفعات <span class="tab-count-badge en-digit" id="count-payments">0</span>
-            </button>
-            <button class="custom-tab" type="button" data-tab="settlements">
-                <i class="fas fa-scale-balanced"></i> سجل التسويات <span class="tab-count-badge en-digit" id="count-settlements">0</span>
-            </button>
-            <button class="custom-tab" type="button" data-tab="notes">
-                <i class="fas fa-note-sticky"></i> سجل الملحوظات <span class="tab-count-badge en-digit" id="count-notes">0</span>
-            </button>
-            <button class="custom-tab" type="button" data-tab="statement">
-                <i class="fas fa-list-check"></i> كشف الحساب <span class="tab-count-badge en-digit" id="count-statement">0</span>
-            </button>
-        </div>
-
-        <div class="tab-content-area">
-            <main class="data-grid-section">
-                <div id="account-tab-content"></div>
-            </main>
-
-            <aside class="side-summary">
-                <div class="side-summary-title">
-                    <i class="fas fa-calculator text-success me-1"></i> ملخص حساب المورد
-                </div>
-
-                <div class="summary-row">
-                    <label>رصيد أول المدة:</label>
-                    <input type="text" class="en-digit" id="summary-opening" readonly>
-                </div>
-                <div class="summary-row">
-                    <label>قيمة المشتريات الكلية:</label>
-                    <input type="text" class="en-digit" id="summary-purchases" readonly>
-                </div>
-                <div class="summary-row">
-                    <label>مرتجعات:</label>
-                    <input type="text" class="en-digit text-danger" id="summary-returns" readonly>
-                </div>
-                <div class="summary-row">
-                    <label>صافي المشتريات:</label>
-                    <input type="text" class="en-digit text-primary" id="summary-net-purchases" readonly>
-                </div>
-                <div class="summary-row">
-                    <label>المدفوع للمورد:</label>
-                    <input type="text" class="en-digit text-success" id="summary-payments" readonly>
-                </div>
-                <div class="summary-row">
-                    <label>المحصل من المورد:</label>
-                    <input type="text" class="en-digit text-info" id="summary-collections" readonly>
-                </div>
-                <div class="summary-row">
-                    <label>تسوية الأرصدة:</label>
-                    <input type="text" class="en-digit" id="summary-settlements" readonly>
-                </div>
-
-                <div class="summary-row final-balance">
-                    <label>رصيد الحساب:</label>
-                    <input type="text" class="en-digit" id="summary-balance" readonly>
-                </div>
-
-                <button class="btn-pay shadow-sm mt-1" id="btn-record-payment" type="button">
-                    <i class="fas fa-hand-holding-dollar me-1"></i> دفع مبلغ للمورد (F4)
-                </button>
-                <button class="btn btn-info text-white fw-bold w-100" id="btn-record-collection" type="button">
-                    <i class="fas fa-arrow-down me-1"></i> تحصيل من المورد
-                </button>
-                <button class="btn btn-outline-secondary btn-sm fw-bold w-100" id="btn-open-settlement" type="button">
-                    <i class="fas fa-scale-balanced me-1"></i> تسوية حساب المورد
-                </button>
-
-                <div class="account-note">
-                    <i class="fas fa-circle-info text-success me-1"></i>
-                    ملحوظة: القيم المرصودة للأصناف قد يشترك فيها موردون آخرون لنفس المواد.
-                </div>
-            </aside>
-        </div>
+        <div class="sp-bal"><small id="i-bal-label">الرصيد الحالي</small><strong class="en" id="i-bal">0.00</strong></div>
     </div>
+    <div class="sp-kpis">
+        <div><small id="k-open-l">رصيد أول المدة</small><b class="en" id="k-open">0.00</b></div>
+        <div><small>المشتريات</small><b class="en" id="k-pur">0.00</b></div>
+        <div><small>المرتجعات</small><b class="en" id="k-ret">0.00</b></div>
+        <div><small>المدفوع للمورد</small><b class="en" id="k-pay">0.00</b></div>
+        <div><small>المقبوض من المورد</small><b class="en" id="k-col">0.00</b></div>
+        <div><small>التسويات</small><b class="en" id="k-set">0.00</b></div>
+        <div class="last"><small id="k-bal-l">الرصيد</small><b class="en" id="k-bal">0.00</b></div>
+    </div>
+</div>
 
-    {{-- مودال 1: نافذة اختيار الموردين (F2) --}}
-    <div class="modal fade" id="supplierPickerModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-            <div class="modal-content border-0 shadow-lg">
-                <div class="modal-header bg-dark text-white py-2">
-                    <h5 class="modal-title fw-bold">
-                        <i class="fas fa-truck-field text-warning me-2"></i> اختر المورد لعرض حسابه (F2)
-                    </h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-3">
-                    <div class="input-group mb-2">
-                        <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
-                        <input type="search" class="form-control fw-bold" id="picker-modal-search" placeholder="ابحث باسم الشركة، المسؤول، الكود، أو التليفون..." autocomplete="off">
-                    </div>
-                    <small class="text-muted d-block mb-2 fw-bold">
-                        تحرك بالأسهم <kbd>⬆️</kbd> <kbd>⬇️</kbd> واضغط <kbd>Enter</kbd> لفتح حساب المورد فوراً
-                    </small>
-                    <div class="table-responsive" style="max-height: 340px;">
-                        <table class="table table-bordered align-middle mb-0 text-center">
-                            <thead class="table-dark" style="position: sticky; top: 0;">
-                                <tr>
-                                    <th>كود</th>
-                                    <th>اسم الشركة / المورد</th>
-                                    <th>المسؤول</th>
-                                    <th>التليفون</th>
-                                    <th>الرصيد الحالي</th>
-                                </tr>
-                            </thead>
-                            <tbody id="picker-modal-tbody"></tbody>
-                        </table>
-                    </div>
-                </div>
+<div class="sp-main">
+    <div class="sp-bar">
+        <span class="fw-bold text-muted">من</span>
+        <button class="ns-action-btn ic" id="prevDay" title="اليوم السابق"><i class="fas fa-chevron-right"></i></button>
+        <input type="date" class="ns-control" id="from">
+        <span class="fw-bold text-muted">إلى</span>
+        <input type="date" class="ns-control" id="to">
+        <button class="ns-action-btn ic" id="nextDay" title="اليوم التالي"><i class="fas fa-chevron-left"></i></button>
+        <button class="ns-action-btn" id="btn-all">كل الفترة</button>
+        <input type="text" class="ns-control ms-auto" id="row-search" placeholder="فلترة السطور (رقم/بيان/مستخدم)" style="width:240px">
+    </div>
+    <div class="sp-tabs" id="tabs">
+        <button data-tab="statement" class="active">كشف الحساب<em id="c-statement"></em></button>
+        <button data-tab="orders">فواتير الشراء<em id="c-orders"></em></button>
+        <button data-tab="items">الأصناف<em id="c-items"></em></button>
+        <button data-tab="returns">المرتجعات<em id="c-returns"></em></button>
+        <button data-tab="payments">الدفعات والتحصيل<em id="c-payments"></em></button>
+        <button data-tab="settlements">التسويات<em id="c-settlements"></em></button>
+        <button data-tab="notes">الملحوظات<em id="c-notes"></em></button>
+    </div>
+    <div class="sp-body" id="tab-body"></div>
+</div>
+
+{{-- اختيار المورد F2 --}}
+<div class="modal" id="pickerModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">
+        <div class="modal-header ns-modal-header py-2"><h6 class="modal-title fw-bold m-0">اختيار المورد (F2)</h6><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body p-3">
+            <input type="search" class="form-control fw-bold mb-2" id="picker-search" placeholder="الاسم أو الكود أو التليفون — الأسهم ثم Enter" autocomplete="off">
+            <div style="max-height:360px;overflow:auto">
+                <table class="ns-items-table table mb-0"><thead><tr><th>كود</th><th>المورد</th><th>المسؤول</th><th>التليفون</th><th>الرصيد</th></tr></thead><tbody id="picker-body"></tbody></table>
             </div>
         </div>
-    </div>
+    </div></div>
+</div>
 
-    {{-- مودال 2: تسجيل حركة نقدية للمورد --}}
-    <div class="modal fade" id="paymentModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <form class="modal-content border-0 shadow-lg" id="payment-form">
-                <div class="modal-header bg-success text-white py-2" id="payment-modal-header">
-                    <h5 class="modal-title fw-bold" id="payment-modal-title"><i class="fas fa-hand-holding-dollar me-2"></i> تسجيل دفعة لمورد</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-4">
-                    <div class="mb-3">
-                        <label class="form-label fw-bold" id="payment-amount-label">المبلغ المدفوع (ج.م) <span class="text-danger">*</span></label>
-                        <input type="text" inputmode="decimal" class="form-control form-control-lg numeric-input text-center text-success" id="pay-amount" placeholder="0.00" required>
-                    </div>
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold" id="payment-method-label">طريقة الدفع / الاستلام</label>
-                            <select class="form-select fw-bold" id="pay-method">
-                                <option value="نقدي - الخزينة الرئيسية">نقدي - الخزينة الرئيسية</option>
-                                <option value="نقدي - درج الكاشير">نقدي - درج الكاشير</option>
-                                <option value="تحويل بنكي / إنستا باي">تحويل بنكي / إنستا باي</option>
-                                <option value="شيك بنكي">شيك بنكي</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">التاريخ</label>
-                            <input type="date" class="form-control en-digit" id="pay-date" required>
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label fw-bold">بيان / ملاحظات الدفعة</label>
-                            <input type="text" class="form-control fw-bold" id="pay-note" placeholder="مثال: دفعة تحت الحساب...">
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer justify-content-between bg-light">
-                    <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">إلغاء</button>
-                    <button type="submit" class="btn btn-success fw-bold px-4" id="payment-submit-button"><i class="fas fa-check me-1"></i> حفظ الدفعة (Enter)</button>
-                </div>
-            </form>
+{{-- دفعة / تحصيل --}}
+<div class="modal" id="paymentModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content" id="payment-form">
+        <div class="modal-header ns-modal-header py-2"><h6 class="modal-title fw-bold m-0" id="pay-title">دفعة للمورد</h6><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body p-3">
+            <label class="form-label fw-bold" id="pay-amount-l">المبلغ</label>
+            <input type="text" inputmode="decimal" class="form-control form-control-lg text-center en num mb-3" id="pay-amount" placeholder="0.00" required>
+            <div class="row g-2">
+                <div class="col-6"><label class="form-label fw-bold" id="pay-method-l">من</label>
+                    <select class="form-select fw-bold" id="pay-method">@foreach (\App\Support\Safe::options() as $p)<option value="{{ $p['value'] }}">{{ $p['label'] }}</option>@endforeach</select></div>
+                <div class="col-6"><label class="form-label fw-bold">التاريخ</label><input type="date" class="form-control" id="pay-date" required></div>
+                <div class="col-12"><label class="form-label fw-bold">البيان</label><input type="text" class="form-control" id="pay-note" placeholder="مثال: دفعة تحت الحساب"></div>
+            </div>
         </div>
-    </div>
+        <div class="modal-footer justify-content-between"><button type="button" class="btn btn-light" data-bs-dismiss="modal">إلغاء</button><button type="submit" class="btn btn-success px-4" id="pay-submit">حفظ (Enter)</button></div>
+    </form></div>
+</div>
 
-    {{-- مودال 3: تعديل بيانات المورد --}}
-    <div class="modal fade" id="editSupplierModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <form class="modal-content border-0 shadow-lg" id="edit-supplier-form">
-                <div class="modal-header bg-dark text-white py-2">
-                    <h5 class="modal-title fw-bold"><i class="fas fa-user-pen text-warning me-2"></i> تعديل بيانات المورد</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-4">
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">اسم الشركة</label>
-                        <input type="text" class="form-control fw-bold" id="edit-sup-company" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">اسم المسؤول</label>
-                        <input type="text" class="form-control fw-bold" id="edit-sup-contact" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">رقم التليفون</label>
-                        <input type="text" class="form-control numeric-input" id="edit-sup-phone">
-                    </div>
-                    <div class="mb-0">
-                        <label class="form-label fw-bold">العنوان / المنطقة</label>
-                        <input type="text" class="form-control fw-bold" id="edit-sup-address">
-                    </div>
-                </div>
-                <div class="modal-footer justify-content-between bg-light">
-                    <button type="button" class="btn btn-outline-secondary fw-bold" data-bs-dismiss="modal">إلغاء</button>
-                    <button type="submit" class="btn btn-success fw-bold px-4">حفظ التعديلات</button>
-                </div>
-            </form>
+{{-- تعديل بيانات المورد --}}
+<div class="modal" id="editModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content" id="edit-form">
+        <div class="modal-header ns-modal-header py-2"><h6 class="modal-title fw-bold m-0">تعديل بيانات المورد</h6><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body p-3 row g-2">
+            <div class="col-12"><label class="form-label fw-bold">اسم الشركة</label><input type="text" class="form-control" id="e-company" required></div>
+            <div class="col-12"><label class="form-label fw-bold">المسؤول</label><input type="text" class="form-control" id="e-contact" required></div>
+            <div class="col-6"><label class="form-label fw-bold">التليفون</label><input type="text" class="form-control en num" id="e-phone"></div>
+            <div class="col-6"><label class="form-label fw-bold">العنوان</label><input type="text" class="form-control" id="e-address"></div>
         </div>
-    </div>
+        <div class="modal-footer justify-content-between"><button type="button" class="btn btn-light" data-bs-dismiss="modal">إلغاء</button><span><a class="btn btn-light border me-1" id="e-all">كل البيانات</a><button type="submit" class="btn btn-success px-4">حفظ</button></span></div>
+    </form></div>
+</div>
 
-    {{-- مودال 4: تسوية رصيد المورد --}}
-    <div class="modal fade" id="settlementModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-sm">
-            <form class="modal-content border-0 shadow-lg" id="settlement-form">
-                <div class="modal-header bg-warning text-dark py-2">
-                    <h6 class="modal-title fw-bold m-0"><i class="fas fa-scale-balanced me-1"></i> تسوية حساب المورد</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body p-3">
-                    <div class="mb-2">
-                        <label class="form-label fw-bold small">قيمة التسوية (ج.م)</label>
-                        <input type="text" inputmode="decimal" class="form-control numeric-input text-center" id="settle-amount" required>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label fw-bold small">نوع التسوية</label>
-                        <select class="form-select form-select-sm fw-bold" id="settle-direction">
-                            <option value="debit">خصم من مستحقات المورد (لصالحنا)</option>
-                            <option value="credit">إضافة لمستحقات المورد (علينا)</option>
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold small">سبب التسوية</label>
-                        <input type="text" class="form-control form-control-sm fw-bold" id="settle-note" placeholder="مثال: خصم مسموحات أو فرق حساب" required>
-                    </div>
-                    <button type="submit" class="btn btn-warning w-100 fw-bold">حفظ التسوية</button>
-                </div>
-            </form>
+{{-- تسوية --}}
+<div class="modal" id="settleModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm"><form class="modal-content" id="settle-form">
+        <div class="modal-header ns-modal-header py-2"><h6 class="modal-title fw-bold m-0">تسوية حساب المورد</h6><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body p-3">
+            <label class="form-label fw-bold small">القيمة</label><input type="text" inputmode="decimal" class="form-control text-center en num mb-2" id="settle-amount" required>
+            <label class="form-label fw-bold small">النوع</label>
+            <select class="form-select fw-bold mb-2" id="settle-direction"><option value="debit">خصم من مستحقات المورد (لصالحنا)</option><option value="credit">إضافة لمستحقات المورد (علينا)</option></select>
+            <label class="form-label fw-bold small">السبب</label><input type="text" class="form-control mb-3" id="settle-note" placeholder="خصم مسموحات أو فرق حساب" required>
+            <button type="submit" class="btn btn-success w-100">حفظ التسوية</button>
         </div>
-    </div>
+    </form></div>
+</div>
 
-    <script src="/vendor/jquery/jquery-3.6.0.min.js"></script>
-    <script src="/vendor/bootstrap/bootstrap.bundle.min.js"></script>
-    <script src="/vendor/sweetalert2/sweetalert2.all.min.js"></script>
-    <script src="/js/nextstore-search.js"></script>
-    <script>
-    $(document).ready(function() {
-        'use strict';
+<script src="/vendor/jquery/jquery-3.6.0.min.js"></script>
+<script src="/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="/vendor/sweetalert2/sweetalert2.all.min.js"></script>
+<script src="/js/nextstore-search.js"></script>
+<script>
+(() => {
+    'use strict';
+    const $id = id => document.getElementById(id);
+    const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    const modal = id => bootstrap.Modal.getOrCreateInstance($id(id));
+    const LIMIT = 300;
 
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        const currentShiftStorageKey = 'nexstore-current-purchase-shift';
-        const currentShiftId = localStorage.getItem(currentShiftStorageKey) || 'current';
+    let suppliers = @json($initialSuppliers ?? []);
+    let invoices = @json($initialPurchaseInvoices ?? []);
+    let accountData = @json((object) ($initialAccountData ?? []));
+    let active = suppliers.find(s => s.id === @json($activeId ?? null)) || null;
+    let tab = 'statement', from = '', to = '', rowQuery = '', showAll = false, payType = 'payment';
+    let pickerList = [], pickerIdx = 0, searchList = [], searchIdx = -1;
 
-        const pickerModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('supplierPickerModal'));
-        const paymentModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('paymentModal'));
-        const editModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('editSupplierModal'));
-        const settlementModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('settlementModal'));
+    const digits = v => String(v ?? '').replace(/[٠-٩۰-۹]/g, d => '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(d) % 10).replace(/٫/g, '.').replace(/٬/g, '');
+    const esc = v => $('<div>').text(digits(v)).html();
+    const num = v => { const n = Number(digits(v).replace(/,/g, '').trim()); return Number.isFinite(n) ? n : 0; };
+    const money = v => Math.abs(num(v)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const side = v => (v >= 0 ? 'علينا ' : 'لنا ') + money(v);
+    const iso = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(d);
+    const today = () => iso(new Date());
+    const shiftDay = (v, n) => { const d = new Date((v || today()) + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+    const dd = v => String(v || '').replace(/-/g, '/');
+    const cell = v => (v ? money(v) : '');
 
-        const cashSupplier = {
-            id: 'cash-supplier',
-            code: '000',
-            company: 'مورد نقدي',
-            contact: 'مورد نقدي',
-            phone: '-',
-            address: '-',
-            openingBalance: 0,
-            balance: 0,
-            balanceType: 'credit',
-            purchases: 0,
-            isCash: true
+    document.addEventListener('input', e => { if (e.target.matches('.num,#sup-search,#picker-search')) { const c = digits(e.target.value); if (c !== e.target.value) e.target.value = c; } });
+
+    // ---- الحركات: كل سطر ليه دائن (بيزوّد اللي علينا) ومدين (بيقلله) ----
+    function entries() {
+        if (!active) return [];
+        const st = accountData[active.id] || { entries: [] };
+        const inv = invoices.map(i => ({ id: i.id, invoiceId: i.id, type: 'purchase', reference: i.paperNumber, date: i.date, amount: num(i.total), paid: num(i.paid), items: i.items || [], itemCount: i.productCount, note: i.notes, user: i.user, shiftOpen: i.shiftOpen }));
+        return [...inv, ...st.entries].sort((a, b) => String(a.date).localeCompare(String(b.date)) || (a.type !== 'purchase') - (b.type !== 'purchase'));
+    }
+    function sides(e) {
+        const v = num(e.amount);
+        if (e.type === 'purchase') return [v, num(e.paid)];
+        if (e.type === 'return') return [num(e.cashRefund), v]; // المرتجع النقدي = المورد رجّع فلوس، فالحساب بيقل بالمخصوم بس
+        if (e.type === 'payment') return [0, v];
+        if (e.type === 'collection') return [v, 0];
+        if (e.type === 'settlement') return e.direction === 'debit' ? [0, v] : [v, 0];
+        return [0, 0];
+    }
+    const delta = e => { const [cr, dr] = sides(e); return cr - dr; };
+    const opening = () => num((accountData[active?.id] || {}).openingBalance);
+    const inPeriod = e => (!from || e.date >= from) && (!to || e.date <= to);
+    const startBalance = all => opening() + all.filter(e => from && e.date < from).reduce((s, e) => s + delta(e), 0);
+    function matches(e) {
+        const q = digits(rowQuery).toLocaleLowerCase('ar').trim();
+        return !q || `${e.reference || ''} ${e.note || ''} ${e.method || ''} ${e.user || ''} ${(e.items || []).map(i => i.name).join(' ')}`.toLocaleLowerCase('ar').includes(q);
+    }
+    function totals(all) {
+        const list = all.filter(inPeriod), sum = (f, t) => list.filter(e => t.includes(e.type)).reduce((s, e) => s + f(e), 0);
+        const t = {
+            start: startBalance(all),
+            purchases: sum(e => num(e.amount), ['purchase']),
+            returns: sum(e => num(e.amount), ['return']),
+            payments: sum(e => (e.type === 'purchase' ? num(e.paid) : num(e.amount)), ['purchase', 'payment']),
+            collections: sum(e => (e.type === 'return' ? num(e.cashRefund) : num(e.amount)), ['collection', 'return']),
+            settlements: sum(e => (e.direction === 'debit' ? -1 : 1) * num(e.amount), ['settlement']),
         };
+        t.balance = t.start + t.purchases - t.returns - t.payments + t.collections + t.settlements;
+        return t;
+    }
 
-        let suppliers = @json($initialSuppliers ?? []);
-        let purchaseInvoices = @json($initialPurchaseInvoices ?? []);
-        let accountData = @json($initialAccountData ?? []);
+    // ---- العرض ----
+    function table(head, rows, empty, open = '') {
+        if (!rows.length && !open) return `<div class="sp-empty">${empty}</div>`;
+        const cut = !showAll && rows.length > LIMIT;
+        return `<table class="ns-items-table table"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${open}${(cut ? rows.slice(0, LIMIT) : rows).join('')}</tbody></table>`
+            + (cut ? `<button class="ns-action-btn sp-more" id="btn-more">عرض الكل (${rows.length.toLocaleString('en-US')} سطر)</button>` : '');
+    }
+    const TAGS = { purchase: 'فاتورة شراء', return: 'مرتجع', payment: 'دفعة للمورد', collection: 'تحصيل', settlement: 'تسوية', note: 'ملحوظة' };
+    const tag = t => `<span class="sp-tag">${TAGS[t] || 'حركة'}</span>`;
 
-        let activeSupplier = null;
-        let currentTab = 'summary';
-        let dateFrom = '';
-        let dateTo = '';
-        let innerSearchQuery = '';
-        let searchMatches = [];
-        let activeSearchIndex = -1;
-        let pickerMatches = [];
-        let activePickerIndex = 0;
-        let activePaymentType = 'payment';
-
-        function digits(value) {
-            return String(value == null ? '' : value)
-                .replace(/[٠-٩۰-۹]/g, d => String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(d) % 10))
-                .replace(/\u066B/g, '.')
-                .replace(/\u066C/g, '');
-        }
-
-        function escapeHtml(value) {
-            return $('<div>').text(digits(value)).html();
-        }
-
-        function amount(value) {
-            let parsed = Number(digits(value).replace(/,/g, '').trim());
-            return Number.isFinite(parsed) ? parsed : 0;
-        }
-
-        function money(value) {
-            return Math.abs(amount(value)).toLocaleString('en-US', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
+    const views = {
+        statement(all, list) {
+            let run = startBalance(all);
+            const open = `<tr class="open-row"><td class="en">${from ? dd(from) : ''}</td><td></td><td class="t">${from ? 'رصيد سابق' : 'رصيد أول المدة'}</td><td></td><td></td><td class="en">${side(run)}</td></tr>`;
+            const rows = [];
+            list.filter(e => e.type !== 'note').forEach(e => {
+                const [cr, dr] = sides(e); run += cr - dr;
+                if (!matches(e)) return;
+                const desc = e.type === 'purchase' ? (dr ? `مدفوع في الفاتورة ${money(dr)}` : 'آجل') : e.type === 'return' && cr ? `نقدي ${money(cr)}` : (e.method && e.type !== 'settlement' ? e.method : '');
+                rows.push(`<tr class="${e.invoiceId ? 'inv' : ''}" data-inv="${esc(e.invoiceId || '')}"><td class="en">${dd(e.date)}</td><td class="en">${esc(e.reference || '')}</td><td class="t">${tag(e.type)} <small>${esc([desc, e.note].filter(Boolean).join(' · '))}</small></td><td class="en">${cell(dr)}</td><td class="en">${cell(cr)}</td><td class="en ${run < 0 ? 'neg' : ''}">${side(run)}</td></tr>`);
             });
-        }
-
-        function today() {
-            return new Intl.DateTimeFormat('en-CA', {
-                timeZone: 'Africa/Cairo',
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit'
-            }).format(new Date());
-        }
-
-        function displayDate(value) {
-            let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
-            return match ? `${match[1]}/${match[2]}/${match[3]}` : String(value || '-');
-        }
-
-        $(document).on('input', '.numeric-input, #account-supplier-search, #picker-modal-search', function() {
-            let clean = digits(this.value);
-            if (this.value !== clean) {
-                let pos = this.selectionStart;
-                this.value = clean;
-                if (typeof pos === 'number') this.setSelectionRange(pos, pos);
-            }
-        });
-
-        let allSuppliers = [cashSupplier, ...suppliers];
-        const urlParams = new URLSearchParams(window.location.search);
-        const reqId = urlParams.get('supplier') || urlParams.get('supplierId');
-        const reqCode = urlParams.get('code');
-
-        activeSupplier = allSuppliers.find(s => (reqId && String(s.id) === String(reqId)) || (reqCode && String(s.code) === String(reqCode))) || suppliers[0] || cashSupplier;
-
-        async function refreshDataFromDB() {
-            try {
-                const res = await fetch('/api/suppliers/show-bootstrap', { headers: { 'Accept': 'application/json' } });
-                if (res.ok) {
-                    const out = await res.json();
-                    suppliers = Array.isArray(out.initialSuppliers) ? out.initialSuppliers : [];
-                    purchaseInvoices = Array.isArray(out.initialPurchaseInvoices) ? out.initialPurchaseInvoices : [];
-                    accountData = out.initialAccountData || {};
-                    allSuppliers = [cashSupplier, ...suppliers];
-                    if (activeSupplier) {
-                        activeSupplier = allSuppliers.find(s => String(s.id) === String(activeSupplier.id)) || activeSupplier;
-                    }
-                    renderCurrentTab();
-                }
-            } catch (e) {
-                console.error('تعذر تحديث بيانات حساب المورد:', e);
-            }
-        }
-
-        function ensureSupplierAccountState(supplier) {
-            const key = String(supplier.id);
-            if (!accountData[key]) {
-                accountData[key] = {
-                    openingBalance: Number(supplier.openingBalance) || 0,
-                    entries: []
-                };
-            }
-            return accountData[key];
-        }
-
-        function invoicesForSupplier(supplier) {
-            return purchaseInvoices.filter(invoice => String(invoice.supplierId) === String(supplier.id));
-        }
-
-        function invoiceAccountEntry(invoice) {
-            return {
-                id: invoice.id,
-                invoiceId: invoice.id,
-                type: 'purchase',
-                reference: invoice.paperNumber || `PUR-${invoice.code || ''}`,
-                date: invoice.date,
-                amount: amount(invoice.total),
-                paid: amount(invoice.paid),
-                itemCount: amount(invoice.productCount || (invoice.items || []).length),
-                user: invoice.user || 'مدير الفرع',
-                note: invoice.notes || '',
-                items: (invoice.items || []).map(item => ({
-                    name: item.product?.name || item.name || 'صنف',
-                    quantity: amount(item.quantity),
-                    unit: item.product?.unit || item.unit || 'قطعة',
-                    unitPrice: amount(item.cost || item.unitPrice),
-                    total: amount(item.quantity) * amount(item.cost || item.unitPrice)
-                })),
-                shiftId: invoice.shiftId,
-                shiftOpen: Boolean(invoice.shiftOpen),
-                deleted: Boolean(invoice.deleted)
-            };
-        }
-
-        function accountEntriesFor(supplier) {
-            const state = ensureSupplierAccountState(supplier);
-            const supplierInvoices = invoicesForSupplier(supplier);
-            return [...state.entries, ...supplierInvoices.map(invoiceAccountEntry)]
-                .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
-        }
-
-        function entryDelta(entry) {
-            let val = amount(entry.amount);
-            if (entry.type === 'purchase') return val - amount(entry.paid || 0);
-            if (entry.type === 'return' || entry.type === 'payment') return -val;
-            if (entry.type === 'collection') return val;
-            if (entry.type === 'settlement') return entry.direction === 'debit' ? -val : val;
-            return 0;
-        }
-
-        function totalsFor(supplier, entries) {
-            let state = ensureSupplierAccountState(supplier);
-            let opening = amount(state.openingBalance);
-            let purchases = entries.filter(e => e.type === 'purchase').reduce((s, e) => s + amount(e.amount), 0);
-            let paidInInvoices = entries.filter(e => e.type === 'purchase').reduce((s, e) => s + amount(e.paid || 0), 0);
-            let returns = entries.filter(e => e.type === 'return').reduce((s, e) => s + amount(e.amount), 0);
-            let directPayments = entries.filter(e => e.type === 'payment').reduce((s, e) => s + amount(e.amount), 0);
-            let collections = entries.filter(e => e.type === 'collection').reduce((s, e) => s + amount(e.amount), 0);
-            let settlements = entries.filter(e => e.type === 'settlement').reduce((s, e) => s + (e.direction === 'debit' ? -amount(e.amount) : amount(e.amount)), 0);
-
-            let totalPayments = paidInInvoices + directPayments;
-            let netPurchases = purchases - returns;
-            let balance = opening + netPurchases - totalPayments + collections + settlements;
-
-            return { opening, purchases, returns, netPurchases, payments: totalPayments, collections, settlements, balance };
-        }
-
-        function filteredEntries() {
-            let entries = accountEntriesFor(activeSupplier);
-            let normSearch = digits(innerSearchQuery).toLocaleLowerCase('ar').trim();
-
-            return entries.filter(entry => {
-                let d = String(entry.date || '');
-                if (dateFrom && d < dateFrom) return false;
-                if (dateTo && d > dateTo) return false;
-                if (normSearch) {
-                    let text = `${entry.reference || ''} ${entry.note || ''} ${entry.method || ''} ${entry.user || ''}`.toLocaleLowerCase('ar');
-                    if (!text.includes(normSearch)) return false;
-                }
-                return true;
-            });
-        }
-
-        function updateHeaderAndSummary() {
-            let entries = filteredEntries();
-            let totals = totalsFor(activeSupplier, entries);
-
-            $('#supplier-company').val(activeSupplier.company || activeSupplier.contact || 'مورد نقدي');
-            $('#supplier-name').val(activeSupplier.contact || '-');
-            $('#supplier-phone').val(activeSupplier.phone || '-');
-            $('#supplier-address').val(activeSupplier.address || '-');
-            $('#btn-edit-supplier').prop('disabled', Boolean(activeSupplier.isCash || activeSupplier.code === '000'));
-
-            let isCredit = totals.balance >= 0;
-            $('#supplier-balance-label').text(isCredit ? 'قيمة الحساب (دائن - علينا للمورد)' : 'قيمة الحساب (مدين - لنا عند المورد)');
-            $('#supplier-balance-display')
-                .text(`${money(totals.balance)} ج.م`)
-                .toggleClass('text-success', isCredit)
-                .toggleClass('text-danger', !isCredit);
-
-            $('#summary-opening').val(money(totals.opening));
-            $('#summary-purchases').val(money(totals.purchases));
-            $('#summary-returns').val(money(totals.returns));
-            $('#summary-net-purchases').val(money(totals.netPurchases));
-            $('#summary-payments').val(money(totals.payments));
-            $('#summary-collections').val(money(totals.collections));
-            $('#summary-settlements').val(money(totals.settlements));
-            $('#summary-balance').val(`${isCredit ? 'علينا (دائن) / ' : 'لنا (مدين) / '}${money(totals.balance)}`);
-
-            let all = accountEntriesFor(activeSupplier);
-            $('#count-orders').text(all.filter(e => e.type === 'purchase').length);
-            $('#count-items').text(all.filter(e => e.type === 'purchase').reduce((s, e) => s + ((e.items || []).length), 0));
-            $('#count-returns').text(all.filter(e => e.type === 'return').length);
-            $('#count-payments').text(all.filter(e => e.type === 'payment' || e.type === 'collection').length);
-            $('#count-settlements').text(all.filter(e => e.type === 'settlement').length);
-            $('#count-notes').text(all.filter(e => e.type === 'note').length);
-            $('#count-statement').text(all.filter(e => e.type !== 'note').length);
-        }
-
-        function emptyState(msg, icon = 'fa-folder-open') {
-            return `<div class="account-empty"><i class="fas ${icon}"></i><strong>${escapeHtml(msg)}</strong><span>لا توجد سجلات مطابقة في الفترة المحددة</span></div>`;
-        }
-
-        function renderTable(headers, rows, emptyMsg) {
-            if (!rows.length) return emptyState(emptyMsg);
-            return `
-                <div class="account-table-wrap">
-                    <table class="account-table">
-                        <thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead>
-                        <tbody>${rows.join('')}</tbody>
-                    </table>
-                </div>
-            `;
-        }
-
-        function typeBadge(type) {
-            const map = {
-                purchase: '<span class="badge bg-primary">فاتورة شراء</span>',
-                return: '<span class="badge bg-danger">مرتجع لمورد</span>',
-                payment: '<span class="badge bg-success">دفعة مسددة</span>',
-                collection: '<span class="badge bg-info text-white">تحصيل من المورد</span>',
-                settlement: '<span class="badge bg-warning text-dark">تسوية رصيد</span>',
-                note: '<span class="badge bg-secondary">ملاحظة</span>'
-            };
-            return map[type] || '<span class="badge bg-secondary">حركة</span>';
-        }
-
-        function renderSummaryTab(entries) {
-            let totals = totalsFor(activeSupplier, entries);
-            let recentRows = entries.slice().reverse().slice(0, 6).map(e => `
-                <tr>
-                    <td class="en-digit">${escapeHtml(displayDate(e.date))}</td>
-                    <td class="en-digit text-primary">${escapeHtml(e.reference || '-')}</td>
-                    <td>${typeBadge(e.type)}</td>
-                    <td class="en-digit fw-bold">${money(e.amount || 0)} ج.م</td>
-                    <td>${escapeHtml(e.note || e.method || '-')}</td>
-                </tr>
-            `);
-
-            return `
-                <div class="summary-cards">
-                    <div class="summary-card card-dark">
-                        <span><i class="fas fa-wallet me-1"></i> رصيد أول المدة</span>
-                        <strong class="en-digit">${money(totals.opening)} ج.م</strong>
-                    </div>
-                    <div class="summary-card">
-                        <span><i class="fas fa-cart-shopping text-success me-1"></i> إجمالي المشتريات</span>
-                        <strong class="en-digit text-dark">${money(totals.purchases)} ج.م</strong>
-                    </div>
-                    <div class="summary-card card-danger">
-                        <span><i class="fas fa-rotate-left text-danger me-1"></i> إجمالي المرتجعات</span>
-                        <strong class="en-digit text-danger">${money(totals.returns)} ج.م</strong>
-                    </div>
-                </div>
-
-                <div class="extra-inventory-metrics">
-                    <div class="extra-metric-item">
-                        <span class="text-muted">صافي مسحوبات المورد:</span>
-                        <span class="en-digit text-dark">${money(totals.netPurchases)} ج.م</span>
-                    </div>
-                    <div class="extra-metric-item">
-                        <span class="text-muted">قيمة تسوية الأرصدة:</span>
-                        <span class="en-digit text-warning">${money(totals.settlements)} ج.م</span>
-                    </div>
-                    <div class="extra-metric-item">
-                        <span class="text-muted">إجمالي المسدد للمورد:</span>
-                        <span class="en-digit text-success">${money(totals.payments)} ج.م</span>
-                    </div>
-                </div>
-
-                <h6 class="fw-bold text-dark mt-3 mb-2"><i class="fas fa-clock-rotate-left text-success me-1"></i> أحدث الحركات المسجلة على الحساب</h6>
-                ${renderTable(['التاريخ', 'رقم المستند', 'نوع الحركة', 'القيمة', 'البيان / الملاحظات'], recentRows, 'لا توجد حركات مسجلة لهذا المورد')}
-            `;
-        }
-
-        function renderOrdersTab(entries) {
-            let rows = entries.filter(e => e.type === 'purchase').map((e, i) => `
-                <tr class="${e.invoiceId ? 'purchase-invoice-row' : ''}" ${e.invoiceId ? `data-invoice-id="${escapeHtml(e.invoiceId)}"` : ''} title="${e.invoiceId ? 'دبل كليك لفتح الفاتورة' : ''}">
-                    <td class="en-digit text-muted">${i + 1}</td>
-                    <td class="en-digit text-primary">${escapeHtml(e.reference || '-')}</td>
-                    <td class="en-digit">${escapeHtml(displayDate(e.date))}</td>
-                    <td class="en-digit">${amount(e.itemCount || (e.items ? e.items.length : 0))}</td>
-                    <td class="en-digit">${money(e.amount)}</td>
-                    <td class="en-digit text-success">${money(e.paid || 0)}</td>
-                    <td class="en-digit text-danger">${money(Math.max(0, amount(e.amount) - amount(e.paid || 0)))}</td>
-                    <td>${escapeHtml(e.user || 'مدير الفرع')}</td>
-                </tr>
-            `);
-            return `
-                <div class="small fw-bold text-muted mb-2">دبل كليك على الفاتورة لفتحها؛ التعديل متاح فقط داخل نفس الوردية المفتوحة.</div>
-                ${renderTable(['م', 'رقم الفاتورة', 'التاريخ', 'عدد الأصناف', 'إجمالي الفاتورة', 'المدفوع', 'المتبقي (آجل)', 'المستخدم'], rows, 'لا توجد فواتير شراء مسجلة')}
-            `;
-        }
-
-        function renderItemsTab(entries) {
-            let rows = entries.filter(e => e.type === 'purchase').flatMap(e =>
-                (e.items || []).map(item => `
-                    <tr>
-                        <td class="en-digit">${escapeHtml(displayDate(e.date))}</td>
-                        <td class="en-digit text-primary">${escapeHtml(e.reference || '-')}</td>
-                        <td class="text-start fw-bold">${escapeHtml(item.name)}</td>
-                        <td class="en-digit">${amount(item.quantity)}</td>
-                        <td><span class="badge bg-secondary">${escapeHtml(item.unit || 'قطعة')}</span></td>
-                        <td class="en-digit">${money(item.unitPrice)}</td>
-                        <td class="en-digit text-success">${money(item.total)}</td>
-                    </tr>
-                `)
-            );
-            return renderTable(['التاريخ', 'رقم الفاتورة', 'اسم الصنف', 'الكمية', 'الوحدة', 'سعر الشراء', 'الإجمالي'], rows, 'لا توجد أصناف مسجلة');
-        }
-
-        function renderReturnsTab(entries) {
-            let rows = entries.filter(e => e.type === 'return').map((e, i) => `
-                <tr>
-                    <td class="en-digit text-muted">${i + 1}</td>
-                    <td class="en-digit text-danger">${escapeHtml(e.reference || '-')}</td>
-                    <td class="en-digit">${escapeHtml(displayDate(e.date))}</td>
-                    <td>${escapeHtml(e.note || '-')}</td>
-                    <td class="en-digit text-danger">${money(e.amount)} ج.م</td>
-                </tr>
-            `);
-            return renderTable(['م', 'رقم المرتجع', 'التاريخ', 'البيان / السبب', 'قيمة المرتجع'], rows, 'لا توجد مرتجعات مسجلة');
-        }
-
-        function renderPaymentsTab(entries) {
-            let rows = entries.filter(e => e.type === 'payment' || e.type === 'collection').map((e, i) => `
-                <tr>
-                    <td class="en-digit text-muted">${i + 1}</td>
-                    <td class="en-digit text-primary">${escapeHtml(e.reference || '-')}</td>
-                    <td class="en-digit">${escapeHtml(displayDate(e.date))}</td>
-                    <td>${typeBadge(e.type)}</td>
-                    <td>${escapeHtml(e.method || 'نقدي')}</td>
-                    <td>${escapeHtml(e.note || '-')}</td>
-                    <td class="en-digit ${e.type === 'payment' ? 'text-danger' : 'text-success'}">${money(e.amount)} ج.م</td>
-                </tr>
-            `);
-            return renderTable(['م', 'رقم السند', 'التاريخ', 'نوع الحركة', 'طريقة الدفع / الاستلام', 'ملاحظات', 'المبلغ'], rows, 'لا توجد حركات دفع أو تحصيل مسجلة');
-        }
-
-        function renderSettlementsTab(entries) {
-            let rows = entries.filter(e => e.type === 'settlement').map((e, i) => `
-                <tr>
-                    <td class="en-digit text-muted">${i + 1}</td>
-                    <td class="en-digit">${escapeHtml(displayDate(e.date))}</td>
-                    <td>${e.direction === 'debit' ? '<span class="badge bg-success">خصم لصالحنا</span>' : '<span class="badge bg-danger">إضافة علينا</span>'}</td>
-                    <td>${escapeHtml(e.note || '-')}</td>
-                    <td class="en-digit">${money(e.amount)} ج.م</td>
-                </tr>
-            `);
-            return renderTable(['م', 'التاريخ', 'نوع التسوية', 'البيان', 'القيمة'], rows, 'لا توجد تسويات مسجلة');
-        }
-
-        function renderNotesTab(entries) {
-            let rows = entries.filter(e => e.type === 'note').map((e, i) => `
-                <tr>
-                    <td class="en-digit text-muted">${i + 1}</td>
-                    <td class="en-digit">${escapeHtml(displayDate(e.date))}</td>
-                    <td class="text-start">${escapeHtml(e.note || '')}</td>
-                    <td>${escapeHtml(e.user || 'مدير الفرع')}</td>
-                </tr>
-            `);
-            return `
-                <div class="d-flex justify-content-end mb-2">
-                    <button class="btn btn-sm btn-success fw-bold" id="btn-add-account-note">
-                        <i class="fas fa-plus me-1"></i> إضافة ملحوظة جديدة
-                    </button>
-                </div>
-                ${renderTable(['م', 'التاريخ', 'الملحوظة', 'المستخدم'], rows, 'لا توجد ملاحظات مسجلة')}
-            `;
-        }
-
-        function renderStatementTab(entries) {
-            let state = ensureSupplierAccountState(activeSupplier);
-            let running = amount(state.openingBalance);
-            let rows = [`
-                <tr class="table-warning">
-                    <td class="en-digit">-</td>
-                    <td class="en-digit">-</td>
-                    <td class="fw-bold">رصيد أول المدة</td>
-                    <td class="en-digit">-</td>
-                    <td class="en-digit">${running >= 0 ? money(running) : '-'}</td>
-                    <td class="en-digit fw-bold">${money(running)}</td>
-                </tr>
-            `];
-
-            entries.filter(e => e.type !== 'note').forEach(e => {
-                let delta = entryDelta(e);
-                running += delta;
-                rows.push(`
-                    <tr>
-                        <td class="en-digit">${escapeHtml(displayDate(e.date))}</td>
-                        <td class="en-digit text-primary">${escapeHtml(e.reference || '-')}</td>
-                        <td>${typeBadge(e.type)} <small class="text-muted ms-1">${escapeHtml(e.note || '')}</small></td>
-                        <td class="en-digit text-danger">${delta < 0 ? money(delta) : '-'}</td>
-                        <td class="en-digit text-success">${delta > 0 ? money(delta) : '-'}</td>
-                        <td class="en-digit fw-bold">${running >= 0 ? 'علينا ' : 'لنا '}${money(running)}</td>
-                    </tr>
-                `);
-            });
-
-            return renderTable(['التاريخ', 'المستند', 'البيان', 'مدين (سداد/مرتجع)', 'دائن (مشتريات/تحصيل)', 'الرصيد التراكمي'], rows, 'لا توجد حركات في كشف الحساب');
-        }
-
-        function renderCurrentTab() {
-            let entries = filteredEntries();
-            const map = {
-                summary: renderSummaryTab,
-                orders: renderOrdersTab,
-                items: renderItemsTab,
-                returns: renderReturnsTab,
-                payments: renderPaymentsTab,
-                settlements: renderSettlementsTab,
-                notes: renderNotesTab,
-                statement: renderStatementTab
-            };
-            $('#account-tab-content').html((map[currentTab] || renderSummaryTab)(entries));
-            updateHeaderAndSummary();
-        }
-
-        $('#account-tab-content').on('dblclick', '.purchase-invoice-row', function() {
-            const invoiceId = String($(this).attr('data-invoice-id') || '');
-            const invoice = purchaseInvoices.find(item => String(item.id) === invoiceId);
-            if (!invoice) {
-                Swal.fire('الفاتورة غير موجودة', 'تعذر العثور على بيانات الفاتورة في سجل المشتريات.', 'error');
-                return;
-            }
-            if (invoice.deleted) {
-                Swal.fire('التعديل غير متاح', 'الفاتورة المحذوفة للعرض فقط.', 'warning');
-                return;
-            }
-            if (!invoice.shiftOpen) {
-                Swal.fire('التعديل غير متاح', 'لا يمكن تعديل الفاتورة بعد إغلاق الوردية التي سُجلت فيها.', 'warning');
-                return;
-            }
-            window.location.href = `/purchases/create?edit=${encodeURIComponent(invoice.id)}`;
-        });
-
-        function setActiveSupplier(supplier) {
-            activeSupplier = supplier;
-            let q = new URLSearchParams(window.location.search);
-            q.set('supplier', supplier.id);
-            history.replaceState(null, '', `${window.location.pathname}?${q.toString()}`);
-            $('#account-supplier-search').val('');
-            $('#account-supplier-results').hide();
-            renderCurrentTab();
-        }
-
-        $('#btn-open-payments-report').on('click', function() {
-            if (!activeSupplier) {
-                Swal.fire({ icon:'warning', title:'اختر مورداً أولاً', text:'قم باختيار مورد لعرض تقرير دفعاته', confirmButtonText:'حسناً' });
-                return;
-            }
-            window.location.href = `/suppliers/payments?supplier=${encodeURIComponent(activeSupplier.id)}&from=show`;
-        });
-
-        $('.custom-tab').on('click', function() {
-            currentTab = $(this).attr('data-tab');
-            $('.custom-tab').removeClass('active');
-            $(this).addClass('active');
-            renderCurrentTab();
-        });
-
-        $('#inner-record-search').on('input', function() {
-            innerSearchQuery = $(this).val();
-            renderCurrentTab();
-        });
-
-        $('#btn-apply-account-filter').on('click', function() {
-            dateFrom = $('#account-date-from').val();
-            dateTo = $('#account-date-to').val();
-            renderCurrentTab();
-        });
-
-        $('#btn-reset-account-filter').on('click', function() {
-            dateFrom = '';
-            dateTo = '';
-            innerSearchQuery = '';
-            $('#account-date-from, #account-date-to, #inner-record-search').val('');
-            renderCurrentTab();
-        });
-
-        // ==========================================================
-        // نافذة اختيار المورد (F2) بالأسهم + Enter
-        // ==========================================================
-        function renderPickerModalRows(query = '') {
-            let norm = digits(query).toLocaleLowerCase('ar').trim();
-            pickerMatches = allSuppliers.filter(s =>
-                `${s.code} ${s.company} ${s.contact} ${s.phone}`.toLocaleLowerCase('ar').includes(norm)
-            );
-            pickerMatches = NSSearch.sort(pickerMatches, norm, s => ({ code: s.code, name: s.company || s.contact || s.name, phones: [s.phone, s.contact] }));
-            activePickerIndex = 0;
-
-            let $tbody = $('#picker-modal-tbody');
-            if (!pickerMatches.length) {
-                $tbody.html('<tr><td colspan="5" class="py-4 text-muted">لا يوجد مورد مطابق</td></tr>');
-                return;
-            }
-
-            $tbody.html(pickerMatches.map((s, idx) => {
-                let t = totalsFor(s, accountEntriesFor(s));
-                return `
-                    <tr class="supplier-picker-row ${idx === 0 ? 'active-picker-row' : ''}" data-index="${idx}">
-                        <td class="en-digit text-primary">${escapeHtml(s.code)}</td>
-                        <td class="fw-bold text-start">${escapeHtml(s.company || s.contact)}</td>
-                        <td>${escapeHtml(s.contact || '-')}</td>
-                        <td class="en-digit">${escapeHtml(s.phone || '-')}</td>
-                        <td class="en-digit ${t.balance >= 0 ? 'text-success' : 'text-danger'}">${money(t.balance)} ج.م</td>
-                    </tr>
-                `;
-            }).join(''));
-        }
-
-        function openSupplierPickerModal() {
-            $('#picker-modal-search').val('');
-            renderPickerModalRows('');
-            pickerModal.show();
-            setTimeout(() => $('#picker-modal-search').trigger('focus'), 220);
-        }
-
-        $('#btn-open-supplier-picker').on('click', openSupplierPickerModal);
-        $('#picker-modal-search').on('input', function() { renderPickerModalRows($(this).val()); });
-
-        $('#supplierPickerModal').on('keydown', function(e) {
-            let $rows = $('#picker-modal-tbody .supplier-picker-row');
-            if (!$rows.length) return;
-            if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                activePickerIndex = Math.min(activePickerIndex + 1, $rows.length - 1);
-                $rows.removeClass('active-picker-row').eq(activePickerIndex).addClass('active-picker-row')[0].scrollIntoView({ block: 'nearest' });
-            } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                activePickerIndex = Math.max(activePickerIndex - 1, 0);
-                $rows.removeClass('active-picker-row').eq(activePickerIndex).addClass('active-picker-row')[0].scrollIntoView({ block: 'nearest' });
-            } else if (e.key === 'Enter') {
-                e.preventDefault();
-                let chosen = pickerMatches[activePickerIndex];
-                if (chosen) {
-                    pickerModal.hide();
-                    setActiveSupplier(chosen);
-                }
-            }
-        });
-
-        $('#picker-modal-tbody').on('click', '.supplier-picker-row', function() {
-            let chosen = pickerMatches[Number($(this).attr('data-index'))];
-            if (chosen) {
-                pickerModal.hide();
-                setActiveSupplier(chosen);
-            }
-        });
-
-        // البحث السريع في الهيدر (F3)
-        $('#account-supplier-search').on('input focus', function() {
-            let q = digits($(this).val()).toLocaleLowerCase('ar').trim();
-            searchMatches = allSuppliers.filter(s =>
-                `${s.code} ${s.company} ${s.contact} ${s.phone}`.toLocaleLowerCase('ar').includes(q)
-            );
-            searchMatches = NSSearch.sort(searchMatches, q, s => ({ code: s.code, name: s.company || s.contact || s.name, phones: [s.phone, s.contact] }));
-            activeSearchIndex = searchMatches.length ? 0 : -1;
-
-            if (!searchMatches.length) {
-                $('#account-supplier-results').html('<div class="p-3 text-center text-muted">لا توجد نتائج</div>').show();
-                return;
-            }
-
-            $('#account-supplier-results').html(searchMatches.map((s, i) => `
-                <div class="account-search-result ${i === 0 ? 'active' : ''}" data-index="${i}">
-                    <strong>${escapeHtml(s.company || s.contact)}</strong>
-                    <span class="badge bg-secondary en-digit">${escapeHtml(s.code)}</span>
-                </div>
-            `).join('')).show();
-        }).on('keydown', function(e) {
-            let $items = $('#account-supplier-results .account-search-result');
-            if (!$items.length) return;
-            if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                activeSearchIndex = Math.min(activeSearchIndex + 1, $items.length - 1);
-                $items.removeClass('active').eq(activeSearchIndex).addClass('active');
-            } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                activeSearchIndex = Math.max(activeSearchIndex - 1, 0);
-                $items.removeClass('active').eq(activeSearchIndex).addClass('active');
-            } else if (e.key === 'Enter' && activeSearchIndex >= 0) {
-                e.preventDefault();
-                setActiveSupplier(searchMatches[activeSearchIndex]);
-            }
-        });
-
-        $('#account-supplier-results').on('click', '.account-search-result', function() {
-            setActiveSupplier(searchMatches[Number($(this).attr('data-index'))]);
-        });
-
-        $(document).on('mousedown', function(e) {
-            if (!$(e.target).closest('.account-search-wrap').length) {
-                $('#account-supplier-results').hide();
-            }
-        });
-
-        function openPaymentModal(type = 'payment') {
-            if (activeSupplier.isCash) {
-                Swal.fire('تنبيه', 'اختر مورداً مسجلاً أولاً (F2) لتسجيل دفعات أو تحصيلات على حسابه.', 'info');
-                return;
-            }
-            activePaymentType = type;
-            $('#payment-form')[0].reset();
-            $('#pay-date').val(today());
-            const isCollection = type === 'collection';
-            $('#payment-modal-header')
-                .toggleClass('bg-success', !isCollection)
-                .toggleClass('bg-info', isCollection);
-            $('#payment-modal-title').html(isCollection
-                ? '<i class="fas fa-arrow-down me-2"></i> تسجيل تحصيل من المورد'
-                : '<i class="fas fa-arrow-up me-2"></i> تسجيل دفعة للمورد');
-            $('#payment-amount-label').html(`${isCollection ? 'المبلغ المحصل' : 'المبلغ المدفوع'} (ج.م) <span class="text-danger">*</span>`);
-            $('#payment-method-label').text(isCollection ? 'طريقة الاستلام / المصدر' : 'طريقة الدفع / المصدر');
-            $('#payment-submit-button')
-                .toggleClass('btn-success', !isCollection)
-                .toggleClass('btn-info', isCollection)
-                .toggleClass('text-white', isCollection)
-                .html(`<i class="fas fa-check me-1"></i> حفظ ${isCollection ? 'التحصيل' : 'الدفعة'} (Enter)`);
-            paymentModal.show();
-            setTimeout(() => $('#pay-amount').trigger('focus'), 220);
-        }
-
-        $('#btn-record-payment, #btn-record-payment-top').on('click', () => openPaymentModal('payment'));
-        $('#btn-record-collection, #btn-record-collection-top').on('click', () => openPaymentModal('collection'));
-
-        // حفظ دفعة أو تحصيل في قاعدة البيانات الحقيقية
-        $('#payment-form').on('submit', async function(e) {
-            e.preventDefault();
-            let val = amount($('#pay-amount').val());
-            if (val <= 0) {
-                Swal.fire('مبلغ غير صحيح', 'أدخل مبلغًا أكبر من صفر.', 'warning');
-                $('#pay-amount').trigger('focus');
-                return;
-            }
-
-            const isCollection = activePaymentType === 'collection';
-            const entryType = isCollection ? 'collection' : 'payment';
-
-            try {
-                $('#payment-submit-button').prop('disabled', true);
-                const res = await fetch('/api/suppliers/transactions/save', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken
-                    },
-                    body: JSON.stringify({
-                        supplierId: activeSupplier.id,
-                        type: entryType,
-                        amount: val,
-                        method: $('#pay-method').val(),
-                        date: $('#pay-date').val() || today(),
-                        note: $('#pay-note').val().trim()
-                    })
-                });
-                const out = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(out.message || 'تعذر حفظ الحركة في قاعدة البيانات');
-
-                let state = ensureSupplierAccountState(activeSupplier);
-                state.entries.push(out.entry);
-                activeSupplier.balance = out.supplierBalance;
-                activeSupplier.balanceType = out.supplierBalanceType;
-
-                paymentModal.hide();
-                renderCurrentTab();
-                Swal.fire({ title: isCollection ? 'تم تسجيل التحصيل بنجاح' : 'تم تسجيل الدفعة بنجاح', icon: 'success', timer: 1200, showConfirmButton: false });
-            } catch (error) {
-                Swal.fire('تعذر حفظ الحركة', error.message, 'error');
-            } finally {
-                $('#payment-submit-button').prop('disabled', false);
-            }
-        });
-
-        // تسوية الحساب في قاعدة البيانات
-        $('#btn-open-settlement').on('click', function() {
-            if (activeSupplier.isCash) {
-                Swal.fire('تنبيه', 'اختر مورداً مسجلاً أولاً (F2) لتسوية حسابه.', 'info');
-                return;
-            }
-            $('#settlement-form')[0].reset();
-            settlementModal.show();
-            setTimeout(() => $('#settle-amount').trigger('focus'), 220);
-        });
-
-        $('#settlement-form').on('submit', async function(e) {
-            e.preventDefault();
-            let val = amount($('#settle-amount').val());
-            if (val <= 0) return;
-
-            try {
-                const res = await fetch('/api/suppliers/transactions/save', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken
-                    },
-                    body: JSON.stringify({
-                        supplierId: activeSupplier.id,
-                        type: 'settlement',
-                        direction: $('#settle-direction').val(),
-                        amount: val,
-                        date: today(),
-                        note: $('#settle-note').val().trim()
-                    })
-                });
-                const out = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(out.message || 'تعذر حفظ التسوية');
-
-                let state = ensureSupplierAccountState(activeSupplier);
-                state.entries.push(out.entry);
-                activeSupplier.balance = out.supplierBalance;
-                activeSupplier.balanceType = out.supplierBalanceType;
-
-                settlementModal.hide();
-                renderCurrentTab();
-                Swal.fire({ title: 'تم حفظ التسوية في قاعدة البيانات', icon: 'success', timer: 1200, showConfirmButton: false });
-            } catch (error) {
-                Swal.fire('خطأ', error.message, 'error');
-            }
-        });
-
-        // تعديل بيانات المورد في قاعدة البيانات
-        $('#btn-edit-supplier').on('click', function() {
-            if (activeSupplier.isCash) return;
-            $('#edit-sup-company').val(activeSupplier.company || '');
-            $('#edit-sup-contact').val(activeSupplier.contact || '');
-            $('#edit-sup-phone').val(activeSupplier.phone || '');
-            $('#edit-sup-address').val(activeSupplier.address || '');
-            editModal.show();
-        });
-
-        $('#edit-supplier-form').on('submit', async function(e) {
-            e.preventDefault();
-            try {
-                const res = await fetch('/api/suppliers/save', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken
-                    },
-                    body: JSON.stringify({
-                        id: activeSupplier.id,
-                        code: activeSupplier.code,
-                        company: $('#edit-sup-company').val().trim(),
-                        contact: $('#edit-sup-contact').val().trim(),
-                        phone: digits($('#edit-sup-phone').val().trim()),
-                        address: $('#edit-sup-address').val().trim()
-                    })
-                });
-                const out = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(out.message || 'تعذر تحديث بيانات المورد');
-
-                if (out.supplier) {
-                    activeSupplier = out.supplier;
-                    suppliers = suppliers.map(s => String(s.id) === String(activeSupplier.id) ? activeSupplier : s);
-                    allSuppliers = [cashSupplier, ...suppliers];
-                }
-                editModal.hide();
-                updateHeaderAndSummary();
-                Swal.fire({ title: 'تم التحديث بنجاح', icon: 'success', timer: 1100, showConfirmButton: false });
-            } catch (error) {
-                Swal.fire('خطأ', error.message, 'error');
-            }
-        });
-
-        // إضافة ملحوظة في قاعدة البيانات
-        $('#account-tab-content').on('click', '#btn-add-account-note', function() {
-            if (activeSupplier.isCash) return;
-            Swal.fire({
-                title: 'إضافة ملحوظة على حساب المورد',
-                input: 'textarea',
-                inputPlaceholder: 'اكتب الملحوظة هنا...',
-                showCancelButton: true,
-                confirmButtonText: 'حفظ',
-                cancelButtonText: 'إلغاء'
-            }).then(async res => {
-                if (!res.isConfirmed || !String(res.value || '').trim()) return;
-                try {
-                    const r = await fetch('/api/suppliers/transactions/save', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': csrfToken
-                        },
-                        body: JSON.stringify({
-                            supplierId: activeSupplier.id,
-                            type: 'note',
-                            amount: 0,
-                            date: today(),
-                            note: String(res.value).trim()
-                        })
-                    });
-                    const out = await r.json().catch(() => ({}));
-                    if (r.ok && out.entry) {
-                        let state = ensureSupplierAccountState(activeSupplier);
-                        state.entries.push(out.entry);
-                        renderCurrentTab();
-                    }
-                } catch (e) {}
-            });
-        });
-
-        function returnToPreviousPage() {
-            if (window.history.length > 1 && document.referrer) {
-                window.history.back();
-                return;
-            }
-            window.location.href = '/suppliers';
-        }
-
-        $('#btn-close-account').on('click', returnToPreviousPage);
-        $('#btn-print-account').on('click', () => NextStorePagePrint.print());
-
-        $(document).on('keydown', function(e) {
-            if ($('.modal.show').length || Swal.isVisible()) return;
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                returnToPreviousPage();
-            } else if (e.key === 'F2') {
-                e.preventDefault();
-                openSupplierPickerModal();
-            } else if (e.key === 'F3') {
-                e.preventDefault();
-                $('#account-supplier-search').trigger('focus').trigger('select');
-            } else if (e.key === 'F4') {
-                e.preventDefault();
-                openPaymentModal('payment');
-            }
-        });
-
-        $('#account-date-to').val(today());
-        renderCurrentTab();
-
-        const requestedAction = new URLSearchParams(window.location.search).get('action');
-        if (requestedAction === 'payment' || requestedAction === 'collection') {
-            window.setTimeout(() => openPaymentModal(requestedAction), 250);
-        }
+            return table(['التاريخ', 'المستند', 'البيان', 'مدين (سداد/مرتجع)', 'دائن (مشتريات/تحصيل)', 'الرصيد'], rows, '', open);
+        },
+        orders: (a, l) => table(['م', 'رقم الفاتورة', 'التاريخ', 'الأصناف', 'الإجمالي', 'المدفوع', 'الآجل', 'المستخدم'], l.filter(e => e.type === 'purchase' && matches(e)).map((e, i) =>
+            `<tr class="inv" data-inv="${esc(e.invoiceId)}" title="دبل كليك لفتح الفاتورة"><td class="en">${i + 1}</td><td class="en">${esc(e.reference)}</td><td class="en">${dd(e.date)}</td><td class="en">${num(e.itemCount || e.items.length)}</td><td class="en">${money(e.amount)}</td><td class="en">${money(e.paid)}</td><td class="en">${money(Math.max(0, e.amount - e.paid))}</td><td>${esc(e.user)}</td></tr>`), 'مفيش فواتير شراء في الفترة دي'),
+        items: (a, l) => table(['التاريخ', 'رقم الفاتورة', 'الصنف', 'الكمية', 'الوحدة', 'سعر الشراء', 'الإجمالي'], l.filter(e => e.type === 'purchase').flatMap(e => e.items.filter(it => matches({ reference: e.reference, note: it.name })).map(it =>
+            `<tr><td class="en">${dd(e.date)}</td><td class="en">${esc(e.reference)}</td><td class="t">${esc(it.name)}</td><td class="en">${num(it.quantity)}</td><td>${esc(it.unit)}</td><td class="en">${money(it.cost)}</td><td class="en">${money(num(it.quantity) * num(it.cost))}</td></tr>`)), 'مفيش أصناف في الفترة دي'),
+        returns: (a, l) => table(['م', 'رقم المرتجع', 'التاريخ', 'البيان', 'القيمة', 'نقدي', 'من الحساب'], l.filter(e => e.type === 'return' && matches(e)).map((e, i) =>
+            `<tr><td class="en">${i + 1}</td><td class="en">${esc(e.reference)}</td><td class="en">${dd(e.date)}</td><td class="t">${esc(e.note)}</td><td class="en">${money(e.amount)}</td><td class="en">${cell(e.cashRefund)}</td><td class="en">${cell(e.accountDeduction)}</td></tr>`), 'مفيش مرتجعات في الفترة دي'),
+        payments: (a, l) => table(['م', 'رقم السند', 'التاريخ', 'النوع', 'من / إلى', 'البيان', 'المبلغ'], l.filter(e => (e.type === 'payment' || e.type === 'collection') && matches(e)).map((e, i) =>
+            `<tr><td class="en">${i + 1}</td><td class="en">${esc(e.reference)}</td><td class="en">${dd(e.date)}</td><td>${tag(e.type)}</td><td>${esc(e.method || '')}</td><td class="t">${esc(e.note)}</td><td class="en">${money(e.amount)}</td></tr>`), 'مفيش دفعات في الفترة دي'),
+        settlements: (a, l) => table(['م', 'التاريخ', 'النوع', 'البيان', 'القيمة'], l.filter(e => e.type === 'settlement' && matches(e)).map((e, i) =>
+            `<tr><td class="en">${i + 1}</td><td class="en">${dd(e.date)}</td><td>${e.direction === 'debit' ? 'خصم لصالحنا' : 'إضافة علينا'}</td><td class="t">${esc(e.note)}</td><td class="en">${money(e.amount)}</td></tr>`), 'مفيش تسويات في الفترة دي'),
+        notes: (a, l) => `<div class="p-2 text-start"><button class="ns-action-btn primary-green" id="btn-add-note"><i class="fas fa-plus"></i> ملحوظة جديدة</button></div>` + table(['م', 'التاريخ', 'الملحوظة', 'المستخدم'], l.filter(e => e.type === 'note' && matches(e)).map((e, i) =>
+            `<tr><td class="en">${i + 1}</td><td class="en">${dd(e.date)}</td><td class="t">${esc(e.note)}</td><td>${esc(e.user)}</td></tr>`), 'مفيش ملحوظات'),
+    };
+
+    function render() {
+        if (!active) { $id('tab-body').innerHTML = '<div class="sp-empty">مفيش موردين مسجلين</div>'; return; }
+        const all = entries(), list = all.filter(inPeriod), t = totals(all);
+        const s = active, real = all.reduce((x, e) => x + delta(e), opening());
+        $id('i-name').textContent = s.company || s.contact || '-';
+        $id('i-code').textContent = s.code || '-';
+        $id('i-contact').textContent = s.contact || '-';
+        $id('i-phone').textContent = s.phone || '-';
+        $id('i-address').textContent = s.address || '-';
+        $id('i-bal-label').textContent = real >= 0 ? 'الرصيد الحالي (علينا للمورد)' : 'الرصيد الحالي (لنا عند المورد)';
+        $id('i-bal').textContent = money(real); $id('i-bal').classList.toggle('neg', real < 0);
+        $id('k-open-l').textContent = from ? 'رصيد سابق' : 'رصيد أول المدة';
+        [['k-open', t.start], ['k-pur', t.purchases], ['k-ret', t.returns], ['k-pay', t.payments], ['k-col', t.collections], ['k-set', t.settlements]].forEach(([k, v]) => ($id(k).textContent = (v < 0 ? '-' : '') + money(v)));
+        $id('k-bal').textContent = side(t.balance);
+        $id('k-bal-l').textContent = from || to ? 'رصيد آخر الفترة' : 'الرصيد';
+        const cnt = f => (n => (n ? n.toLocaleString('en-US') : ''))(list.filter(f).length);
+        $id('c-statement').textContent = cnt(e => e.type !== 'note');
+        $id('c-orders').textContent = cnt(e => e.type === 'purchase');
+        $id('c-items').textContent = (n => n || '')(list.filter(e => e.type === 'purchase').reduce((x, e) => x + e.items.length, 0));
+        $id('c-returns').textContent = cnt(e => e.type === 'return');
+        $id('c-payments').textContent = cnt(e => e.type === 'payment' || e.type === 'collection');
+        $id('c-settlements').textContent = cnt(e => e.type === 'settlement');
+        $id('c-notes').textContent = cnt(e => e.type === 'note');
+        $id('btn-edit').disabled = !!s.isCash;
+        $id('tab-body').innerHTML = views[tab](all, list);
+    }
+
+    // ---- تحميل مورد (بياناته هو بس) ----
+    async function load(id) {
+        $id('tab-body').innerHTML = '<div class="sp-empty">جاري التحميل...</div>';
+        try {
+            const r = await fetch('/api/suppliers/show-bootstrap?supplier=' + encodeURIComponent(id), { headers: { Accept: 'application/json' } });
+            const d = await r.json();
+            suppliers = d.initialSuppliers || suppliers; invoices = d.initialPurchaseInvoices || []; accountData = d.initialAccountData || {};
+            active = suppliers.find(s => s.id === d.activeId) || active;
+        } catch (e) { Swal.fire('تعذر تحميل حساب المورد', '', 'error'); }
+        render();
+    }
+    function choose(s) {
+        if (!s) return;
+        const q = new URLSearchParams(location.search); q.set('supplier', s.id); q.delete('code');
+        history.replaceState(null, '', `${location.pathname}?${q}`);
+        $id('sup-search').value = ''; $id('sup-results').style.display = 'none'; showAll = false;
+        active = s; load(s.id);
+    }
+    const supKey = s => ({ code: s.code, name: s.company || s.contact, phones: [s.phone, s.contact] });
+    const findSup = q => { q = digits(q).toLocaleLowerCase('ar').trim(); return NSSearch.sort(suppliers.filter(s => `${s.code} ${s.company} ${s.contact} ${s.phone}`.toLocaleLowerCase('ar').includes(q)), q, supKey); };
+    const signed = s => (s.balanceType === 'debit' ? -1 : 1) * num(s.balance);
+
+    // ---- اختيار المورد F2 ----
+    function renderPicker() {
+        pickerList = findSup($id('picker-search').value); pickerIdx = 0;
+        $id('picker-body').innerHTML = pickerList.map((s, i) => `<tr class="picker-row ${i ? '' : 'active'}" data-i="${i}"><td class="en">${esc(s.code)}</td><td class="t">${esc(s.company || s.contact)}</td><td>${esc(s.contact || '')}</td><td class="en">${esc(s.phone || '')}</td><td class="en ${signed(s) < 0 ? 'neg' : ''}">${side(signed(s))}</td></tr>`).join('') || '<tr><td colspan="5" class="sp-empty">مفيش مورد بالاسم ده</td></tr>';
+    }
+    function openPicker() { $id('picker-search').value = ''; renderPicker(); modal('pickerModal').show(); setTimeout(() => $id('picker-search').focus(), 150); }
+    $id('picker-search').addEventListener('input', renderPicker);
+    $id('pickerModal').addEventListener('keydown', e => {
+        const rows = $id('picker-body').querySelectorAll('.picker-row'); if (!rows.length) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault(); pickerIdx = Math.max(0, Math.min(rows.length - 1, pickerIdx + (e.key === 'ArrowDown' ? 1 : -1)));
+            rows.forEach((r, i) => r.classList.toggle('active', i === pickerIdx)); rows[pickerIdx].scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'Enter') { e.preventDefault(); modal('pickerModal').hide(); choose(pickerList[pickerIdx]); }
     });
-    </script>
-    @include('partials.page-print', ['page' => 'supplier_statement'])
-    <script src="/js/nextstore-nav.js"></script>
-    <script src="/js/nextstore-alerts.js"></script>
+    $id('picker-body').addEventListener('click', e => { const r = e.target.closest('.picker-row'); if (r) { modal('pickerModal').hide(); choose(pickerList[+r.dataset.i]); } });
+
+    // ---- البحث السريع F3 ----
+    const search = $id('sup-search'), results = $id('sup-results');
+    search.addEventListener('input', () => {
+        searchList = findSup(search.value).slice(0, 50); searchIdx = searchList.length ? 0 : -1;
+        results.innerHTML = searchList.map((s, i) => `<div class="${i ? '' : 'active'}" data-i="${i}"><span>${esc(s.company || s.contact)}</span><span class="en text-muted">${esc(s.code)}</span></div>`).join('') || '<div>مفيش نتايج</div>';
+        results.style.display = search.value.trim() ? 'block' : 'none';
+    });
+    search.addEventListener('keydown', e => {
+        const items = results.querySelectorAll('[data-i]'); if (!items.length) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); searchIdx = Math.max(0, Math.min(items.length - 1, searchIdx + (e.key === 'ArrowDown' ? 1 : -1))); items.forEach((r, i) => r.classList.toggle('active', i === searchIdx)); }
+        else if (e.key === 'Enter' && searchIdx >= 0) { e.preventDefault(); choose(searchList[searchIdx]); }
+    });
+    results.addEventListener('click', e => { const r = e.target.closest('[data-i]'); if (r) choose(searchList[+r.dataset.i]); });
+    document.addEventListener('mousedown', e => { if (!e.target.closest('.sp-search')) results.style.display = 'none'; });
+
+    // ---- الفلاتر والتبويبات ----
+    const setRange = (f, t) => { from = f; to = t; $id('from').value = f; $id('to').value = t; showAll = false; render(); };
+    const day = n => { const d = shiftDay(to || from || today(), n); setRange(d, d); };
+    $id('prevDay').onclick = () => day(-1); $id('nextDay').onclick = () => day(1);
+    $id('btn-all').onclick = () => setRange('', '');
+    $id('from').addEventListener('change', () => { const f = $id('from').value; setRange(f, to && to < f ? f : to); });
+    $id('to').addEventListener('change', () => setRange(from, $id('to').value));
+    $id('row-search').addEventListener('input', e => { rowQuery = e.target.value; render(); });
+    $id('tabs').addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        tab = b.dataset.tab; showAll = false;
+        $id('tabs').querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b)); render();
+    });
+    $id('tab-body').addEventListener('click', e => {
+        if (e.target.closest('#btn-more')) { showAll = true; render(); }
+        if (e.target.closest('#btn-add-note')) addNote();
+    });
+    $id('tab-body').addEventListener('dblclick', e => {
+        const r = e.target.closest('tr.inv'); if (!r) return;
+        const inv = invoices.find(i => i.id === r.dataset.inv);
+        if (!inv) return;
+        if (!inv.shiftOpen) return Swal.fire('التعديل غير متاح', 'ما ينفعش تتعدل الفاتورة بعد قفل الوردية اللي اتسجلت فيها.', 'warning');
+        location.href = `/purchases/create?edit=${encodeURIComponent(inv.id)}`;
+    });
+
+    // ---- الحركات (نفس الـ API) ----
+    async function saveTx(body) {
+        const r = await fetch('/api/suppliers/transactions/save', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify({ supplierId: active.id, ...body }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.message || 'تعذر الحفظ');
+        (accountData[active.id] = accountData[active.id] || { openingBalance: active.openingBalance, entries: [] }).entries.push(d.entry);
+        if (d.supplierBalance !== undefined) { active.balance = d.supplierBalance; active.balanceType = d.supplierBalanceType; }
+        render();
+        return d;
+    }
+    function needSupplier() { if (active && !active.isCash) return true; Swal.fire('اختار مورد', 'اختار مورد مسجّل الأول (F2).', 'info'); return false; }
+    function openPay(type) {
+        if (!needSupplier()) return;
+        payType = type; $id('payment-form').reset(); $id('pay-date').value = today();
+        const col = type === 'collection';
+        $id('pay-title').textContent = col ? 'تحصيل من المورد' : 'دفعة للمورد';
+        $id('pay-amount-l').textContent = col ? 'المبلغ المحصّل' : 'المبلغ المدفوع';
+        $id('pay-method-l').textContent = col ? 'يدخل في' : 'يتدفع من';
+        modal('paymentModal').show(); setTimeout(() => $id('pay-amount').focus(), 150);
+    }
+    $id('payment-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const v = num($id('pay-amount').value);
+        if (v <= 0) return Swal.fire('المبلغ غلط', 'اكتب مبلغ أكبر من صفر.', 'warning');
+        const btn = $id('pay-submit'); btn.disabled = true;
+        try {
+            await saveTx({ type: payType, amount: v, method: $id('pay-method').value, date: $id('pay-date').value || today(), note: $id('pay-note').value.trim() });
+            modal('paymentModal').hide();
+            Swal.fire({ title: payType === 'collection' ? 'اتسجل التحصيل' : 'اتسجلت الدفعة', icon: 'success', timer: 1100, showConfirmButton: false });
+        } catch (err) { Swal.fire('تعذر الحفظ', err.message, 'error'); } finally { btn.disabled = false; }
+    });
+    $id('btn-settle').onclick = () => { if (!needSupplier()) return; $id('settle-form').reset(); modal('settleModal').show(); setTimeout(() => $id('settle-amount').focus(), 150); };
+    $id('settle-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const v = num($id('settle-amount').value); if (v <= 0) return;
+        try {
+            await saveTx({ type: 'settlement', direction: $id('settle-direction').value, amount: v, date: today(), note: $id('settle-note').value.trim() });
+            modal('settleModal').hide(); Swal.fire({ title: 'اتسجلت التسوية', icon: 'success', timer: 1100, showConfirmButton: false });
+        } catch (err) { Swal.fire('خطأ', err.message, 'error'); }
+    });
+    async function addNote() {
+        if (!needSupplier()) return;
+        const r = await Swal.fire({ title: 'ملحوظة على حساب المورد', input: 'textarea', showCancelButton: true, confirmButtonText: 'حفظ', cancelButtonText: 'إلغاء' });
+        if (r.isConfirmed && String(r.value || '').trim()) saveTx({ type: 'note', amount: 0, date: today(), note: String(r.value).trim() }).catch(err => Swal.fire('خطأ', err.message, 'error'));
+    }
+    $id('btn-edit').onclick = () => {
+        if (!needSupplier()) return;
+        $id('e-company').value = active.company || ''; $id('e-contact').value = active.contact || ''; $id('e-phone').value = active.phone || ''; $id('e-address').value = active.address || '';
+        $id('e-all').href = `/suppliers?edit=${encodeURIComponent(active.id)}`;
+        modal('editModal').show(); setTimeout(() => $id('e-company').select(), 200);
+    };
+    $id('edit-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        try {
+            const r = await fetch('/api/suppliers/save', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                body: JSON.stringify({ id: active.id, code: active.code, company: $id('e-company').value.trim(), contact: $id('e-contact').value.trim(), phone: digits($id('e-phone').value.trim()), address: $id('e-address').value.trim() }) });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(d.message || 'تعذر تحديث بيانات المورد');
+            if (d.suppliers) suppliers = d.suppliers;
+            active = suppliers.find(s => s.id === active.id) || d.supplier || active;
+            modal('editModal').hide(); render();
+            Swal.fire({ title: 'اتحفظ', icon: 'success', timer: 1000, showConfirmButton: false });
+        } catch (err) { Swal.fire('خطأ', err.message, 'error'); }
+    });
+
+    $id('btn-pay').onclick = () => openPay('payment');
+    $id('btn-collect').onclick = () => openPay('collection');
+    $id('btn-picker').onclick = openPicker;
+    $id('btn-report').onclick = () => active && (location.href = `/suppliers/payments?supplier=${encodeURIComponent(active.id)}&from=show`);
+    $id('btn-print').onclick = () => NextStorePagePrint.print();
+    document.addEventListener('keydown', e => {
+        if (document.querySelector('.modal.show') || Swal.isVisible()) return;
+        if (e.key === 'F2') { e.preventDefault(); openPicker(); }
+        else if (e.key === 'F3') { e.preventDefault(); search.focus(); search.select(); }
+        else if (e.key === 'F4') { e.preventDefault(); openPay('payment'); }
+    });
+
+    render();
+    const act = new URLSearchParams(location.search).get('action');
+    if (act === 'payment' || act === 'collection') setTimeout(() => openPay(act), 250);
+})();
+</script>
+@include('partials.page-print', ['page' => 'supplier_statement'])
+<script src="/js/nextstore-nav.js"></script>
+<script src="/js/nextstore-alerts.js"></script>
 </body>
 </html>

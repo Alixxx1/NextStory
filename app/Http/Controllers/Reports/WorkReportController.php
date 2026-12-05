@@ -238,11 +238,14 @@ class WorkReportController extends Controller
         $totalAllExpenses = round($capitalExpenses + $operatingExpenses, 3);
 
         // 4) المخزن وتسويات الأرصدة (Inventory & Stock Adjustments)[cite: 1]
-        $adjustmentsNetValue = 0.0;
+        $adjustmentsNetValue = $countShortage = $countSurplus = 0.0;
         if (Schema::hasTable('stock_adjustments')) {
             $adjQuery = DB::table('stock_adjustments')->whereNull('deleted_at');
             $applyDateFilter($adjQuery, 'adjustment_date');
             $adjustmentsNetValue = (float) $adjQuery->sum('net_value');
+            // عجز/زيادة الجرد بالتكلفة (جرد الموبايل JRD + التسوية اليدوية) بيدخلوا في صافي الربح
+            $countShortage = abs((float) (clone $adjQuery)->sum('deficit_cost'));
+            $countSurplus = (float) (clone $adjQuery)->sum('surplus_cost');
         }
 
         $currentInventoryValue = 0.0;
@@ -262,7 +265,9 @@ class WorkReportController extends Controller
 
         // 5) حساب الأرباح: ربح الأصناف (بعد المرتجعات، بدون الخوارج) + إيراد التوصيل − مصروفات التشغيل
         $grossProfit = round($itemsProfit + $deliveryIncome, 3);
-        $netProfit = round($grossProfit - $operatingExpenses, 3);
+        // صافي الربح الحقيقي = ربح المبيعات − المصروفات − عجز الجرد + زيادة الجرد
+        $profitBeforeCount = round($grossProfit - $operatingExpenses, 3);
+        $netProfit = round($profitBeforeCount - $countShortage + $countSurplus, 3);
 
         // 6) إجمالي النقد والمركز المالي الصافي (أسفل الشاشة)[cite: 1, 2, 3, 4, 5, 8, 9]
         $totalCashOnHand = round($totalCollectedFromCustomers - $totalPaidToSuppliers - $totalAllExpenses, 3);
@@ -314,6 +319,10 @@ class WorkReportController extends Controller
                 'deliveryIncome' => round($deliveryIncome, 3),
                 'grossProfit' => $grossProfit,
                 'nonCapitalExpenses' => round($operatingExpenses, 3),
+                'profitBeforeCount' => $profitBeforeCount,
+                'countShortage' => round($countShortage, 3),
+                'countSurplus' => round($countSurplus, 3),
+                'inventoryValue' => $currentInventoryValue,
                 'netProfit' => $netProfit,
             ],
             'customersAccount' => [
@@ -358,7 +367,7 @@ class WorkReportController extends Controller
         $cashiers = [];
         $add = function (?string $by, array $v) use (&$cashiers) {
             $by = trim((string) $by) ?: 'غير معروف';
-            $cashiers[$by] ??= ['name' => $by, 'salesCount' => 0, 'salesTotal' => 0, 'cash' => 0, 'bank' => 0, 'custPay' => 0, 'returns' => 0, 'returnsCount' => 0, 'returnsTotal' => 0, 'cancelled' => 0, 'cancelledCount' => 0, 'out' => 0, 'suspendedCount' => 0, 'suspendedTotal' => 0];
+            $cashiers[$by] ??= ['name' => $by, 'salesCount' => 0, 'salesTotal' => 0, 'cash' => 0, 'bank' => 0, 'custPay' => 0, 'returns' => 0, 'returnsCount' => 0, 'returnsTotal' => 0, 'cancelled' => 0, 'cancelledCount' => 0, 'out' => 0, 'rider' => 0, 'suspendedCount' => 0, 'suspendedTotal' => 0];
             foreach ($v as $k => $x) {
                 $cashiers[$by][$k] += $x;
             }
@@ -450,7 +459,8 @@ class WorkReportController extends Controller
 
             foreach ($expRows as $e) {
                 $amt = (float) $e->amount;
-                $e->source === 'الدرج' && $add($e->created_by, ['out' => $amt]);
+                // عمولة الطيار سطر لوحدها على اللي سلّم الأوردر (دفعها من درجه)
+                $e->source === 'الدرج' && $add($e->created_by, [$e->item_name === 'عمولة طيار' ? 'rider' : 'out' => $amt]);
                 if (!$mine($e->created_by)) {
                     continue;
                 }
@@ -484,7 +494,7 @@ class WorkReportController extends Controller
                     'supplier' => $p->supplier_name,
                     'total' => (float) $p->total,
                     'paid' => $paid,
-                    'source' => $p->source === 'drawer' ? 'الدرج' : 'الخزنة الرئيسية',
+                    'source' => \App\Support\Safe::label($p->source),
                 ];
             }
         }
@@ -575,9 +585,25 @@ class WorkReportController extends Controller
             ->orWhere(fn ($q) => $q->where('status', 'open'))->orderByDesc('id')->get()
             ->map(fn ($s) => ['id' => $s->id, 'label' => "وردية {$s->shift_no} — {$s->started_by_name} — " . ($s->status === 'open' ? 'مفتوحة' : 'مقفولة')]);
 
-        $cashiers = collect($cashiers)->map(function ($c) {
+        // العهدة والجرد (وردية واحدة بس): المفروض في الدرج = الصافي + العهدة، والعجز/الزيادة = اللي اتعدّ − المفروض
+        $custodyShift = Schema::hasTable('shift_custody') ? \App\Support\Custody::shiftId($shift, $date) : null;
+        $custody = $custodyShift ? \App\Support\Custody::rows($custodyShift, array_keys($cashiers)) : [];
+        // تسليم نقدية أثناء الوردية: حسبة بين الكاشير والمدير، بتقلل المفروض في درجه بس
+        $handed = $custodyShift && Schema::hasTable('cash_handovers') ? \App\Http\Controllers\POS\CashHandoverController::byUser($custodyShift) : [];
+        foreach (array_keys($custody + $handed) as $name) {
+            $add($name, []);
+        }
+        $cashiers = collect($cashiers)->map(function ($c) use ($custody, $handed) {
             $c['netSales'] = round($c['salesTotal'] - $c['returnsTotal'], 2);
-            $c['due'] = round($c['cash'] + $c['custPay'] - $c['returns'] - $c['cancelled'] - $c['out'], 2);
+            $c['due'] = round($c['cash'] + $c['custPay'] - $c['returns'] - $c['cancelled'] - $c['out'] - $c['rider'], 2);
+            $k = $custody[$c['name']] ?? null;
+            $c['custody'] = $k ? (float) $k->amount : 0;
+            $c['handed'] = $handed[$c['name']] ?? 0;
+            $c['expectedDrawer'] = round($c['due'] + $c['custody'] - $c['handed'], 2);
+            $c['counted'] = $k && $k->counted !== null ? (float) $k->counted : null;
+            $c['countDiff'] = $c['counted'] === null ? null : (float) $k->diff; // لقطة وقت الجرد
+            $c['countExpected'] = $c['counted'] === null ? null : (float) $k->expected;
+            $c['countedBy'] = $k->counted_by ?? null;
             return $c;
         })->sortByDesc('salesTotal')->values()->all();
         $userNames = DB::table('pos_users')->whereNull('deleted_at')->pluck('full_name')->merge(collect($cashiers)->pluck('name'))->filter()->unique()->values()->all();
@@ -606,6 +632,7 @@ class WorkReportController extends Controller
             'cashiers' => $cashiers,
             'users' => $userNames,
             'expectedDrawer' => $shift ? \App\Support\Drawer::expected($shift) : null,
+            'custodyShiftId' => $custodyShift,
             'totals' => [
                 'totalInflow' => $totalInflow,
                 'drawerInflow' => $inflowDrawer,

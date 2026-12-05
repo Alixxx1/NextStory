@@ -2,6 +2,7 @@
     'use strict';
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const money = v => Number(v || 0).toFixed(2).replace(/\.00$/, '');
+    const vipTag = d => d.vip ? '<span style="display:inline-block;background:#000;color:#fff;font:900 1.3em Arial,sans-serif;letter-spacing:1px;padding:0 6px;margin-inline-start:6px;border-radius:3px;vertical-align:middle;line-height:1.35">VIP</span>' : '';
     const qty = v => String(Number(Number(v || 0).toFixed(3)));
     const ones = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
     const tens = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
@@ -46,6 +47,7 @@
     function qrBlock(s, paper) {
         if (!s.show_qr) return '';
         const mode = s.qr_mode || 'both';
+        if (mode === 'none') return '';
         const pay = String(s.instapay_value || '').trim();
         const items = [];
         if (mode !== 'pay' && (s.qr_link || s.receipt_qr)) items.push(['link', esc(s.qr_link_label || '')]);
@@ -60,17 +62,21 @@
     const tafqeet = total => `فقط ${words(total)} جنيهاً مصرياً لا غير`;
 
     // d: بيانات الفاتورة، s: إعدادات النظام، t: قالب فاتورة المبيعات
+    // عرض اللوجو بالملّي من الإعدادات (logo_size_mm)، وفي A4/A5 أكبر شوية
+    const logoMm = (s, wide) => Math.min(wide ? 90 : 72, Math.max(10, Number(s.logo_size_mm) || 45) * (wide ? 1.4 : 1));
+
     function sales(d, s, t) {
         const paper = t.paper || s.receipt_paper || '80mm';
         const wide = paper === 'a4' || paper === 'a5';
         const bf = (size, bold) => `font-size:${size}px;font-weight:${bold ? 800 : 400}`;
         const line = s.table_borders === 'none' ? 'border:0' : s.table_borders === 'full' ? 'border:1px solid #000' : 'border:0;border-bottom:1px solid #000';
         const box = 'border:1px solid #000';
-        const logo = t.showLogo !== false && s.show_logo && s.receipt_logo
-            ? `<img src="${esc(s.receipt_logo)}" alt="" style="max-width:${wide ? 100 : 70}%;max-height:${wide ? 90 : 80}px;object-fit:contain">` : '';
-        const phones = [s.shop_phone1, s.shop_phone2, s.complaint_phone].filter(Boolean).map(esc);
-        // فاتورة التوصيل: الباركود الوحيد فيها هو باركود الطيار (d + رقم الطلب)، ورقم الطلب مكتوب نص بس
-        const barcode = d.dispatchCode || (t.showBarcode !== false && s.show_invoice_barcode)
+        const lean = !!t.compact; // إيصال مرتجع: من غير لوجو ولا باركود ولا QR ولا عنوان/تليفونات
+        const logo = !lean && t.showLogo !== false && s.show_logo && s.receipt_logo
+            ? `<img src="${esc(s.receipt_logo)}" alt="" style="display:block;margin:0 auto;width:${logoMm(s, wide)}mm;max-width:100%;max-height:${logoMm(s, wide)}mm;object-fit:contain">` : '';
+        const phones = lean ? [] : [s.shop_phone1, s.shop_phone2, s.complaint_phone].filter(Boolean).map(esc);
+        // فاتورة التوصيل: الباركود الوحيد فيها هو باركود الطيار (99 + رقم الطلب 8 خانات)، ورقم الطلب مكتوب نص بس
+        const barcode = !lean && (d.dispatchCode || (t.showBarcode !== false && s.show_invoice_barcode))
             ? `<svg class="rcp-barcode" data-code="${esc(d.dispatchCode || '')}" style="display:block;margin:4px auto;max-width:100%"></svg>` : '';
         const cust = s.show_customer && t.showCounterparty !== false;
         const cashier = s.show_cashier && t.showCashier !== false;
@@ -87,7 +93,7 @@
         const extra = (d.extraRows || []).map(([label, value]) => `<tr><td style="${box};padding:3px 6px;text-align:center">${esc(value)}</td><td style="${box};padding:3px 6px;font-weight:700;text-align:right">${esc(label)}</td></tr>`).join('');
         const tot = (label, val, big) => `<tr><td style="${box};padding:3px 6px;text-align:center;${big ? 'font-weight:800;font-size:1.15em' : ''}">${val}</td><td style="${box};padding:3px 6px;width:34%;font-weight:700;text-align:right">${label}</td></tr>`;
         const wrap = inner => `<article dir="rtl" style="font-family:${esc(s.print_font_family || 'Tahoma')},Arial,sans-serif;font-size:${Number(s.print_font_size) || 12}px;font-weight:${s.print_bold ? 700 : 400};color:#000;padding:${wide ? 8 : 2}px;${s.receipt_frame ? 'border:1px solid #000;' : ''}">${inner}</article>`;
-        const footer = `${s.receipt_penultimate_line ? `<div style="text-align:center;${bf(s.font_size_notes, s.bold_notes)}">${esc(s.receipt_penultimate_line)}</div>` : ''}
+        const footer = lean ? (t.footerText ? `<div style="text-align:center">${esc(t.footerText)}</div>` : '') : `${s.receipt_penultimate_line ? `<div style="text-align:center;${bf(s.font_size_notes, s.bold_notes)}">${esc(s.receipt_penultimate_line)}</div>` : ''}
             ${t.footerText ? `<div style="text-align:center">${esc(t.footerText)}</div>` : ''}
             ${qrBlock(s, paper)}
             <div style="text-align:center;margin-top:6px;${bf(s.font_size_footer, s.bold_footer)}">${esc(s.receipt_final_line || '')}</div>`;
@@ -99,13 +105,13 @@
                 <div style="display:grid;grid-template-columns:1fr 130px 1fr;gap:8px;align-items:start;margin-bottom:8px">
                     <div style="text-align:right">
                         ${t.showShopInfo !== false ? `<div style="${bf(s.font_size_shop, s.bold_shop)}">${esc(s.shop_name)}</div>
-                        ${s.shop_address ? `<div style="${bf(s.font_size_address, s.bold_address)}">${esc(s.shop_address)}</div>` : ''}
+                        ${s.shop_address && !lean ? `<div style="${bf(s.font_size_address, s.bold_address)}">${esc(s.shop_address)}</div>` : ''}
                         ${phones.map(p => `<div style="${bf(s.font_size_details + 2, true)}">${p}</div>`).join('')}` : ''}
                     </div>
                     <div style="text-align:center">${logo}</div>
                     <div style="text-align:right">
                         <div style="${bf(s.font_size_order, true)}">${esc(title)}</div>
-                        ${lbl('التاريخ', d.date)}${lbl('رقم الطلب', d.number)}${d.customerCode ? lbl('كود العميل', d.customerCode) : ''}${cust ? lbl('العميل', d.customerName) + lbl('التليفون', d.customerPhone) + lbl('', d.customerAddress) : ''}
+                        ${lbl('التاريخ', d.date)}${lbl('رقم الطلب', d.number)}${d.customerCode ? lbl('كود العميل', d.customerCode) : ''}${cust ? lbl('العميل', d.customerName).replace(/<\/div>$/, vipTag(d) + '</div>') + lbl('التليفون', d.customerPhone) + lbl('', d.customerAddress) : ''}
                         ${t.headerText ? `<div>${esc(t.headerText)}</div>` : ''}
                     </div>
                 </div>
@@ -151,9 +157,9 @@
         const barcodeSvg = barcode.replace('display:block;margin:4px auto;max-width:100%', 'display:block;flex:1 1 0;min-width:0;max-width:60%;height:42px');
         return wrap(`
             <div style="text-align:center">
-                ${logo.replace(`max-height:${wide ? 90 : 80}px`, 'max-height:55px')}
+                ${logo}
                 ${t.showShopInfo !== false ? `<div style="border-top:1.5px solid #000;margin-top:3px;${bf(s.font_size_shop, s.bold_shop)}">${esc(s.shop_name)}</div>
-                ${s.shop_address ? `<div style="${bf(s.font_size_address, s.bold_address)}">${esc(s.shop_address)}</div>` : ''}
+                ${s.shop_address && !lean ? `<div style="${bf(s.font_size_address, s.bold_address)}">${esc(s.shop_address)}</div>` : ''}
                 ${phones.length ? `<div style="${bf(s.font_size_details, true)}">${phones.join(' - ')}</div>` : ''}` : ''}
                 <div style="border-top:1.5px solid #000;border-bottom:1.5px solid #000;margin:3px 0;padding:1px;${bf(s.font_size_order, true)}">${esc(title)}</div>
             </div>
@@ -161,7 +167,7 @@
                 <div style="font-weight:800;white-space:nowrap;flex:none">رقم الطلب <span style="font-size:1.25em">${esc(d.number)}</span>${d.customerCode ? `<div>كود العميل <span style="font-size:1.25em">${esc(d.customerCode)}</span></div>` : ''}</div>${barcodeSvg}
             </div>
             ${tbl(kv('التاريخ', esc(d.date)) + (cashier ? kv('كاشير', esc(d.cashier || '')) : '')
-                + (cust ? kv('العميل', esc(d.customerName || '')) + kv('تليفون', esc(d.customerPhone || '')) + kv('العنوان', d.customerAddress ? `<span style="white-space:normal">${esc(d.customerAddress)}</span>` : '') : ''))}
+                + (cust ? kv('العميل', esc(d.customerName || '') + vipTag(d)) + kv('تليفون', esc(d.customerPhone || '')) + kv('العنوان', d.customerAddress ? `<span style="white-space:normal">${esc(d.customerAddress)}</span>` : '') : ''))}
             ${t.headerText ? `<div style="text-align:center">${esc(t.headerText)}</div>` : ''}
             ${t.showItems !== false ? `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:4px"><thead><tr style="background:#ddd;font-size:.9em">${cols.map(([c, w]) => `<th style="${g};white-space:nowrap;overflow:hidden;${w ? `width:${w}` : ''}">${c}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : ''}
             ${t.showTotals !== false ? tbl(smallRows + preRoundRow + span(esc(totalLabel), cur(d.total), true) + extraRows) : ''}
@@ -234,7 +240,7 @@
             .map((v, j) => `<td style="${g};${j === (wide ? 2 : 1) || (wide && j === 3) ? 'text-align:right' : 'text-align:center;white-space:nowrap'}">${esc(v)}</td>`).join(''));
         return `<article dir="rtl" style="font-family:${esc(s.print_font_family || 'Tahoma')},Arial,sans-serif;font-size:${tiny ? Math.min(fs, 10) : fs}px;color:#000;padding:${wide ? 8 : 2}px">
             <div style="text-align:center;font-weight:800;font-size:1.2em">${esc(s.shop_name || '')}</div>
-            <div style="text-align:center;font-weight:800;border-top:1.5px solid #000;border-bottom:1.5px solid #000;margin:4px 0;padding:2px">كشف تسليم طيار رقم ${esc(run.runNo)}</div>
+            <div style="text-align:center;font-weight:800;border-top:1.5px solid #000;border-bottom:1.5px solid #000;margin:4px 0;padding:2px">${esc(run.title || 'كشف تسليم طيار رقم ' + run.runNo)}</div>
             <table style="width:100%;border-collapse:collapse;margin-bottom:4px">
                 ${kv('الطيار', esc(run.riderName) + (run.riderPhone ? ` - ${esc(run.riderPhone)}` : ''))}${kv('التاريخ', esc(String(run.createdAt || '').slice(0, 16)))}${run.createdBy ? kv('سلّمه', esc(run.createdBy)) : ''}
             </table>
@@ -251,16 +257,36 @@
         </article>`;
     }
 
-    async function printRiderSlip(run) {
+    // تقرير طيارين موفّر للورق: سطر واحد لكل صف، الأرقام بعرضها والاسم ياخد الباقي، من غير توقيعات ولا فراغات
+    // rep: {title, period, cols:[{t, min}], rows:[[..] | {group}], total:[..]} — min: 0 كل المقاسات، 1 من 80مم، 2 ورقة A5/A4
+    function riderReport(rep, s, paper) {
+        const size = paper === 'a4' || paper === 'a5' ? 2 : paper === '58mm' ? 0 : 1;
+        const keep = rep.cols.map((c, i) => i).filter(i => (rep.cols[i].min || 0) <= size);
+        const num = v => (typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(v ?? ''));
+        const cell = (tag, v, i, st) => `<${tag} style="border-bottom:1px solid #000;padding:1px 3px;line-height:1.3;white-space:nowrap;${i ? 'text-align:center' : 'text-align:right;width:100%;max-width:0;overflow:hidden;text-overflow:ellipsis'};${st}">${esc(num(v))}</${tag}>`;
+        const tr = (r, tag = 'td', st = '') => `<tr>${keep.map(i => cell(tag, r[i], i, st)).join('')}</tr>`;
+        const fs = Math.min(Number(s.print_font_size) || 12, [10, 11, 12][size]);
+        return `<article dir="rtl" style="font-family:${esc(s.print_font_family || 'Tahoma')},Arial,sans-serif;font-size:${fs}px;color:#000;padding:${size === 2 ? 6 : 1}px">
+            <div style="text-align:center;font-weight:800;font-size:1.1em">${esc([s.shop_name, rep.title].filter(Boolean).join(' · '))}</div>
+            <div style="text-align:center;font-weight:700;border-bottom:1.5px solid #000;padding-bottom:1px">${esc(rep.period)}</div>
+            <table style="width:100%;border-collapse:collapse"><thead>${tr(rep.cols.map(c => c.t), 'th', 'background:#ddd;font-weight:800')}</thead>
+            <tbody>${rep.rows.map(r => (r.group ? `<tr><td colspan="${keep.length}" style="border-bottom:1px solid #000;padding:2px 3px;background:#eee;font-weight:800">${esc(r.group)}</td></tr>` : tr(r))).join('')}
+            ${tr(rep.total, 'td', 'border-top:1.5px solid #000;font-weight:800')}</tbody></table>
+        </article>`;
+    }
+
+    const printRiderSlip = run => printRider(riderSlip, run);
+    const printRiderReport = rep => printRider(riderReport, rep);
+    async function printRider(build, data) {
         const s = (window.NextStoreReceiptConfig || {}).settings || {};
         const paper = ((s.print_templates || {}).sales_invoice || {}).paper || s.receipt_paper || '80mm';
         return window.NextStorePrinter.silentPrint({
-            html: riderSlip(run, s, paper), paper, fontFamily: s.print_font_family, fontSize: s.print_font_size,
+            html: build(data, s, paper), paper, fontFamily: s.print_font_family, fontSize: s.print_font_size,
             printerName: s.printer_primary, backupPrinterName: s.printer_backup, useBackupOnFailure: s.printer_backup_auto,
             comPort: s.com_port, pageWidth: s.page_width_px, savePrintImages: s.save_print_images,
             margins: { left: s.margin_left, right: s.margin_right, top: s.margin_top, bottom: s.margin_bottom }, settings: s
         });
     }
 
-    window.NextStoreReceipt = { qr, sales, page, printSales, barcode, tafqeet, riderSlip, printRiderSlip };
+    window.NextStoreReceipt = { qr, sales, page, printSales, barcode, tafqeet, riderSlip, printRiderSlip, riderReport, printRiderReport };
 })();

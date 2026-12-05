@@ -1,0 +1,38 @@
+/* NextStore - الشريط العلوي والاختصارات في master بالهوية الجديدة: كحلي مسطح، Plex بأوزان 400–600، زوايا 4/6، من غير ظلال ولا باستيل، أيقونات للزراير اللي من غير كلام بس */
+body { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif !important; } /* صفحات master كلها بنفس الخط */
+:is(.top-menubar, .quick-toolbar, .custom-dropdown-menu), :is(.top-menubar, .quick-toolbar, .custom-dropdown-menu) :is(a, span, button, strong, b, li, div) { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif !important; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.top-menubar { background: #17283d; border-bottom: 2px solid #119744; box-shadow: none; }
+.saas-brand { font-weight: 600; }
+.saas-brand::before { border-radius: 4px; }
+.nav-item-title { font-weight: 500; border-radius: 4px; }
+.nav-item-title i:not(.fa-chevron-down) { display: none; }
+.cloud-pill { font-weight: 500 !important; border-radius: 4px; }
+.soon-badge { font-weight: 500; border-radius: 3px; background: none; color: #f5c518; border: 1px solid rgba(245, 197, 24, .5); }
+.custom-dropdown-menu { border: 1px solid #cbd5e1; border-top: 2px solid #119744; border-radius: 6px; box-shadow: 0 12px 28px rgba(15, 23, 42, .16); font-weight: 400; }
+.custom-dropdown-item { border-radius: 4px; font-weight: 400 !important; color: #16202c !important; }
+.custom-dropdown-item:hover { background: #f3f5f8; color: #16202c !important; padding-right: 11px; }
+.custom-dropdown-item i:not(.submenu-arrow) { color: #64748b !important; }
+
+.quick-toolbar { background: #fff; border-bottom: 1px solid #cbd5e1; }
+.toolbar-icon-box { height: 36px; border: 1px solid #cbd5e1; border-radius: 4px; box-shadow: none; font-weight: 500; color: #16202c; background: #fff; }
+.toolbar-icon-box:hover { background: #f3f5f8; border-color: #94a3b8; transform: none; box-shadow: none; }
+.toolbar-icon-box:hover i { transform: none; }
+.toolbar-icon-box:has(span) i { display: none; }
+.toolbar-icon-box i { color: #4a5868 !important; font-size: 16px; }
+:is(.switch-user-shortcut, .close-shift-shortcut, .expenses-shortcut, .safes-shortcut).toolbar-icon-box { background: #fff; border-color: #cbd5e1; color: #16202c; }
+.toolbar-icon-box.pos-sale-shortcut { background: #119744; border-color: #119744; color: #fff; }
+.toolbar-icon-box.pos-sale-shortcut:hover { background: #0d7a36; }
+.shift-status-strip { border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; font-weight: 400; color: #4a5868; }
+.shift-status-strip :is(strong, .current-user-box) { font-weight: 500; }
+.shift-status-strip .current-user-box { border: 0; padding: 0; }
+.shift-status-strip strong { color: #16202c !important; }
+i.ns-ico-x { display: none !important; } /* أيقونة جوه زرار فيه كلام (بيعلّمها nextstore-nav.js) */
+
+/* زرار "الموقع" في الشريط العلوي: كبسولة هادية بلون أخضر خفيف وعداد الطلبات الجديدة */
+.site-pill { display: inline-flex; align-items: center; gap: 7px; flex: none; margin-inline-start: 6px; padding: 5px 12px; border-radius: 4px; text-decoration: none; white-space: nowrap;
+    border: 1px solid rgba(74, 222, 128, .45); background: rgba(17, 151, 68, .16); color: #dcfce7; font: 500 13px "IBM Plex Sans Arabic", sans-serif; transition: background .15s, border-color .15s; }
+.site-pill:hover { background: rgba(17, 151, 68, .3); border-color: #4ade80; color: #fff; }
+.site-pill i { color: #4ade80; font-size: 14px; }
+.site-pill b { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #119744; color: #fff; font: 600 12px "IBM Plex Sans Arabic", sans-serif; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.site-pill b.pulse { animation: sitePulse 1.6s ease-in-out 3; }
+@keyframes sitePulse { 50% { box-shadow: 0 0 0 5px rgba(74, 222, 128, .25); } }

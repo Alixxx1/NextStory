@@ -395,8 +395,10 @@
         .total-balance-badge { background: #17283d; border-radius: 7px; }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-inventory.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
-<body class="ns-erp">
+<body class="ns-erp inv-page">
 
     <!-- الهيدر العلوي للنظام -->
     <header class="ns-header">

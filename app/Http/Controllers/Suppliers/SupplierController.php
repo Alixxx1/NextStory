@@ -7,6 +7,7 @@ use App\Models\PurchaseInvoice;
 use App\Models\PurchaseReturn;
 use App\Models\Supplier;
 use App\Models\SupplierTransaction;
+use App\Support\Safe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -22,10 +23,10 @@ class SupplierController extends Controller
         ]);
     }
 
-    // 2. شاشة حساب وكشف تعاملات المورد (/suppliers/show)
-    public function show()
+    // 2. شاشة حساب وكشف تعاملات المورد (/suppliers/show) — بيانات المورد المختار بس
+    public function show(Request $request)
     {
-        return view('suppliers.show', $this->buildShowBootstrapPayload());
+        return view('suppliers.show', $this->buildShowBootstrapPayload($request));
     }
 
     // 3. شاشة تقرير دفعات الموردين (/suppliers/payments)
@@ -59,7 +60,8 @@ class SupplierController extends Controller
             ->get()
             ->keyBy('supplier_id');
 
-        return DB::table('suppliers')->whereNull('deleted_at')->orderBy('id')
+        \App\Models\Supplier::cash(); // المورد النقدي موجود دايماً وأول واحد
+        return DB::table('suppliers')->whereNull('deleted_at')->orderByDesc('is_system')->orderBy('id')
             ->get()
             ->map(function ($s) use ($statsBySupplier) {
                 $stat = $statsBySupplier->get($s->id);
@@ -88,7 +90,7 @@ class SupplierController extends Controller
                     'openingBalance' => (float) $s->opening_balance,
                     'balance' => (float) $s->balance,
                     'balanceType' => $s->balance_type ?: 'credit',
-                    'isCash' => false,
+                    'isCash' => (bool) $s->is_system,
                 ];
             })
             ->values()
@@ -113,7 +115,8 @@ class SupplierController extends Controller
             'notes' => 'nullable|string|max:1000',
         ]);
 
-        return DB::transaction(function () use ($data) {
+        $alsoCustomer = $request->boolean('alsoCustomer') && \App\Support\PartyLink::enabled(); // "عميل ومورد (حساب واحد)"
+        return DB::transaction(function () use ($data, $alsoCustomer) {
             $editingId = !empty($data['id']) && is_numeric($data['id']) ? (int) $data['id'] : null;
             $supplier = $editingId ? Supplier::findOrFail($editingId) : null;
 
@@ -121,18 +124,12 @@ class SupplierController extends Controller
             $contactName = trim($data['contact']);
 
             if ($supplier) {
-                $supplier->update([
-                    'company' => $companyName,
-                    'contact' => $contactName,
-                    'phone' => trim($data['phone'] ?? ''),
-                    'address' => trim($data['address'] ?? ''),
-                    'email' => trim($data['email'] ?? ''),
-                    'tax_number' => trim($data['taxNumber'] ?? ''),
-                    'tax_card' => trim($data['taxCard'] ?? ''),
-                    'notes' => trim($data['notes'] ?? ''),
-                    'opening_balance' => (($data['balanceType'] ?? 'credit') === 'debit' ? -1 : 1) * (float) ($data['openingBalance'] ?? 0),
-                    'is_synced' => false,
-                ]);
+                if ($supplier->is_system) return response()->json(['message' => 'المورد النقدي ثابت وما بيتعدلش.'], 422);
+                // اللي الشاشة بعتته بس هو اللي بيتغير: تعديل كشف الحساب بيبعت الاسم والتليفون والعنوان، وكان بيصفّر رصيد أول المدة ويمسح الملاحظات
+                $sent = array_intersect_key(['phone' => 'phone', 'address' => 'address', 'email' => 'email', 'taxNumber' => 'tax_number', 'taxCard' => 'tax_card', 'notes' => 'notes'], $data);
+                $supplier->update(collect($sent)->mapWithKeys(fn ($col, $k) => [$col => trim($data[$k] ?? '')])->all() + [
+                    'company' => $companyName, 'contact' => $contactName, 'is_synced' => false,
+                ] + (array_key_exists('openingBalance', $data) ? ['opening_balance' => (($data['balanceType'] ?? 'credit') === 'debit' ? -1 : 1) * (float) $data['openingBalance']] : []));
                 $this->recalculateSupplierBalance($supplier->id);
             } else {
                 $nextId = (Supplier::withTrashed()->max('id') ?? 0) + 1;
@@ -158,6 +155,7 @@ class SupplierController extends Controller
                     'is_synced' => false,
                 ]);
             }
+            if ($alsoCustomer) \App\Support\PartyLink::customerFor($supplier);
 
             $all = collect($this->getFormattedSuppliersList());
             $formatted = $all->firstWhere('id', (string) $supplier->id);
@@ -174,6 +172,12 @@ class SupplierController extends Controller
     public function destroy($id)
     {
         $supplier = Supplier::findOrFail($id);
+        if ($supplier->is_system) {
+            return response()->json(['message' => 'المورد النقدي ثابت في النظام وما ينفعش يتمسح.'], 422);
+        }
+        if (\App\Support\PartyLink::forSupplier($supplier->id)) {
+            return response()->json(['message' => 'المورد ده مربوط بعميل (حساب واحد): فك الربط الأول من "ربط العملاء والموردين"'], 422);
+        }
         $supplier->update(['is_synced' => false]);
         $supplier->delete();
 
@@ -186,79 +190,50 @@ class SupplierController extends Controller
     // =========================================================================
     // 7. دوال شاشة حساب المورد وكشف التعاملات (/suppliers/show)
     // =========================================================================
-    public function showBootstrapApi()
+    public function showBootstrapApi(Request $request)
     {
-        return response()->json($this->buildShowBootstrapPayload());
+        return response()->json($this->buildShowBootstrapPayload($request));
     }
 
-    private function buildShowBootstrapPayload(): array
+    private function buildShowBootstrapPayload(Request $request): array
     {
         $suppliers = $this->getFormattedSuppliersList();
-
-        // جميع فواتير المشتريات النشطة لتبويب سجل الطلبات وسجل الأصناف
-        $purchaseInvoices = PurchaseInvoice::with('items')
-            ->orderBy('invoice_date')
-            ->orderBy('id')
-            ->get()
-            ->map(function (PurchaseInvoice $inv) {
-                return [
-                    'id' => (string) $inv->id,
-                    'code' => (int) $inv->code,
-                    'paperNumber' => $inv->paper_number ?: ('INV-' . str_pad((string) $inv->code, 4, '0', STR_PAD_LEFT)),
-                    'date' => $inv->invoice_date ? $inv->invoice_date->format('Y-m-d') : now()->format('Y-m-d'),
-                    'supplierId' => $inv->supplier_id ? (string) $inv->supplier_id : 'cash-supplier',
-                    'supplier' => $inv->supplier_name ?: 'مورد نقدي',
-                    'productCount' => (int) ($inv->product_count ?: $inv->items->count()),
-                    'total' => (float) $inv->total,
-                    'paid' => (float) $inv->paid,
-                    'notes' => $inv->notes ?? '',
-                    'user' => $inv->user_name ?: 'مدير الفرع',
-                    'shiftId' => $inv->shift_id ?: 'current',
-                    'shiftOpen' => (bool) $inv->shift_open,
-                    'deleted' => false,
-                    'items' => $inv->items->map(fn ($item) => [
-                        'name' => $item->name,
-                        'quantity' => (float) $item->quantity,
-                        'unit' => $item->unit ?: 'قطعة',
-                        'cost' => (float) $item->cost,
-                        'unitPrice' => (float) $item->cost,
-                        'total' => (float) $item->total,
-                        'product' => [
-                            'id' => (string) ($item->item_id ?: $item->id),
-                            'name' => $item->name,
-                            'unit' => $item->unit ?: 'قطعة',
-                        ],
-                    ])->values()->all(),
-                ];
-            })
-            ->values()
-            ->all();
-
-        // تجميع حركات كل مورد (مرتجعات + دفعات + تحصيلات + تسويات + ملاحظات)
-        $accountData = [
-            'cash-supplier' => [
-                'openingBalance' => 0,
-                'entries' => [],
-            ],
-        ];
-
-        foreach ($suppliers as $sup) {
-            $accountData[$sup['id']] = [
-                'openingBalance' => (float) $sup['openingBalance'],
-                'entries' => [],
-            ];
+        $want = (string) ($request->query('supplier') ?: $request->query('supplierId'));
+        $code = (string) $request->query('code');
+        $active = collect($suppliers)->first(fn ($s) => ($want !== '' && $s['id'] === $want) || ($code !== '' && (string) $s['code'] === $code))
+            ?? collect($suppliers)->firstWhere('isCash', false) ?? ($suppliers[0] ?? null);
+        if (!$active) {
+            return ['initialSuppliers' => [], 'initialPurchaseInvoices' => [], 'initialAccountData' => [], 'activeId' => null];
         }
+        $id = (int) $active['id'];
+        // المورد النقدي بياخد كمان الحركات القديمة اللي من غير مورد
+        $scope = fn ($q) => $active['isCash'] ? $q->where(fn ($w) => $w->where('supplier_id', $id)->orWhereNull('supplier_id')) : $q->where('supplier_id', $id);
 
-        // أ) مرتجعات المشتريات للموردين
-        $returns = PurchaseReturn::orderBy('return_date')->orderBy('id')->get();
-        foreach ($returns as $ret) {
-            $supKey = $ret->supplier_id ? (string) $ret->supplier_id : 'cash-supplier';
-            if (!isset($accountData[$supKey])) {
-                $accountData[$supKey] = ['openingBalance' => 0, 'entries' => []];
-            }
-            $accountData[$supKey]['entries'][] = [
+        $purchaseInvoices = $scope(PurchaseInvoice::with('items'))->orderBy('invoice_date')->orderBy('id')->get()
+            ->map(fn (PurchaseInvoice $inv) => [
+                'id' => (string) $inv->id,
+                'code' => (int) $inv->code,
+                'paperNumber' => $inv->paper_number ?: ('INV-' . str_pad((string) $inv->code, 4, '0', STR_PAD_LEFT)),
+                'date' => $inv->invoice_date ? $inv->invoice_date->format('Y-m-d') : now()->format('Y-m-d'),
+                'supplierId' => $active['id'],
+                'productCount' => (int) ($inv->product_count ?: $inv->items->count()),
+                'total' => (float) $inv->total,
+                'paid' => (float) $inv->paid,
+                'notes' => $inv->notes ?? '',
+                'user' => $inv->user_name ?: 'مدير الفرع',
+                'shiftOpen' => (bool) $inv->shift_open,
+                'items' => $inv->items->map(fn ($item) => [
+                    'name' => $item->name,
+                    'quantity' => (float) $item->quantity,
+                    'unit' => $item->unit ?: 'قطعة',
+                    'cost' => (float) $item->cost,
+                ])->values()->all(),
+            ])->values()->all();
+
+        $entries = [];
+        foreach ($scope(PurchaseReturn::query())->orderBy('return_date')->orderBy('id')->get() as $ret) {
+            $entries[] = [
                 'id' => 'ret-' . $ret->id,
-                'dbId' => $ret->id,
                 'type' => 'return',
                 'reference' => $ret->return_number,
                 'date' => $ret->return_date ? $ret->return_date->format('Y-m-d') : now()->format('Y-m-d'),
@@ -269,27 +244,15 @@ class SupplierController extends Controller
                 'user' => $ret->user_name ?: 'مدير الفرع',
             ];
         }
-
-        // ب) الحركات المالية والملاحظات المسجلة في supplier_transactions
-        $transactions = SupplierTransaction::orderBy('transaction_date')->orderBy('id')->get();
-        foreach ($transactions as $tx) {
-            $supKey = (string) $tx->supplier_id;
-            if (!isset($accountData[$supKey])) {
-                $accountData[$supKey] = ['openingBalance' => 0, 'entries' => []];
-            }
-
-            $mappedType = $tx->type === 'refund' ? 'collection' : $tx->type;
-
-            $accountData[$supKey]['entries'][] = [
+        foreach (SupplierTransaction::where('supplier_id', $id)->orderBy('transaction_date')->orderBy('id')->get() as $tx) {
+            $entries[] = [
                 'id' => 'tx-' . $tx->id,
-                'dbId' => $tx->id,
-                'type' => $mappedType, // payment | collection | settlement | note
+                'type' => $tx->type === 'refund' ? 'collection' : $tx->type, // payment | collection | settlement | note
                 'direction' => $tx->direction ?: 'debit',
                 'reference' => $tx->ref_no ?: ('TX-' . $tx->id),
                 'date' => $tx->transaction_date ? $tx->transaction_date->format('Y-m-d') : now()->format('Y-m-d'),
                 'amount' => (float) $tx->amount,
                 'method' => $tx->payment_method ?: $tx->source,
-                'shift' => $tx->shift ?: 'مدير الفرع',
                 'note' => $tx->note ?? '',
                 'user' => $tx->user_name ?: 'مدير الفرع',
             ];
@@ -298,7 +261,8 @@ class SupplierController extends Controller
         return [
             'initialSuppliers' => $suppliers,
             'initialPurchaseInvoices' => $purchaseInvoices,
-            'initialAccountData' => $accountData,
+            'initialAccountData' => [$active['id'] => ['openingBalance' => (float) $active['openingBalance'], 'entries' => $entries]],
+            'activeId' => $active['id'],
         ];
     }
 
@@ -319,7 +283,7 @@ class SupplierController extends Controller
             'note' => 'nullable|string|max:1000',
         ]);
 
-        if ($data['supplierId'] === 'cash-supplier' || !is_numeric($data['supplierId'])) {
+        if (!is_numeric($data['supplierId']) || Supplier::whereKey($data['supplierId'])->value('is_system')) {
             return response()->json(['message' => 'يرجى اختيار مورد مسجل أولاً (لا يمكن تسجيل حركات آجلة للمورد النقدي).'], 422);
         }
 
@@ -332,12 +296,17 @@ class SupplierController extends Controller
             $type = $data['type'];
             $amount = $type === 'note' ? 0 : (float) ($data['amount'] ?? 0);
             $date = !empty($data['date']) ? $data['date'] : now()->toDateString();
-            $method = trim($data['method'] ?? 'نقدي - الخزينة الرئيسية');
+            // المكان (درج/خزنة/بنك) اللي الفلوس طالعة منه أو داخلة فيه
+            $method = trim($data['method'] ?? '');
+            $source = Safe::check($method) ?? (str_contains($method, 'درج') ? 'drawer' : (Safe::check('main-treasury') ?? 'drawer'));
+            $method = Safe::check($method) ? Safe::label($source) : ($method ?: Safe::label($source));
+            $moveOf = fn ($t) => ['payment' => -1, 'collection' => 1, 'refund' => 1][$t->type] ?? 0;
             $shift = trim($data['shift'] ?? 'مدير الفرع');
             $direction = $data['direction'] ?? 'debit';
             $note = trim($data['note'] ?? '');
 
             if ($editingTx) {
+                if (!$editingTx->trashed()) Safe::move($editingTx->source, -$moveOf($editingTx) * (float) $editingTx->amount, "تعديل سند مورد {$editingTx->ref_no}");
                 $editingTx->update([
                     'supplier_id' => $supplier->id,
                     'type' => $type,
@@ -345,7 +314,7 @@ class SupplierController extends Controller
                     'transaction_date' => $date,
                     'amount' => $amount,
                     'payment_method' => $method,
-                    'source' => str_contains($method, 'درج') ? 'drawer' : 'main-treasury',
+                    'source' => $source,
                     'shift' => $shift,
                     'note' => $note,
                     'is_synced' => false,
@@ -368,7 +337,7 @@ class SupplierController extends Controller
                     'transaction_date' => $date,
                     'amount' => $amount,
                     'payment_method' => $method,
-                    'source' => str_contains($method, 'درج') ? 'drawer' : 'main-treasury',
+                    'source' => $source,
                     'shift' => $shift,
                     'ref_no' => $refNo,
                     'note' => $note ?: ($type === 'collection' ? 'تحصيل نقدي من المورد' : ($type === 'payment' ? 'سداد نقدي للمورد' : '')),
@@ -376,6 +345,7 @@ class SupplierController extends Controller
                     'is_synced' => false,
                 ]);
             }
+            $tx->trashed() || Safe::move($tx->source, $moveOf($tx) * (float) $tx->amount, ($tx->type === 'payment' ? 'دفعة لمورد ' : 'تحصيل من مورد ') . "{$tx->ref_no} - {$supplier->company}");
 
             // إعادة حساب الرصيد الفعلي للمورد وحفظه في جدول suppliers
             $updatedSupplier = $this->recalculateSupplierBalance($supplier->id);
@@ -412,6 +382,7 @@ class SupplierController extends Controller
             $tx = SupplierTransaction::findOrFail($cleanId);
             $supplierId = $tx->supplier_id;
 
+            Safe::move($tx->source, -(['payment' => -1, 'collection' => 1, 'refund' => 1][$tx->type] ?? 0) * (float) $tx->amount, "حذف سند مورد {$tx->ref_no}");
             $tx->update(['is_synced' => false]);
             $tx->delete();
 

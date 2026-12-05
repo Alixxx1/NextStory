@@ -13,7 +13,8 @@ class SuspendedInvoiceController extends Controller
     public function index()
     {
         return response()->json(['invoices' => DB::table('suspended_invoices')->orderByDesc('updated_at')->pluck('snapshot')
-            ->map(fn ($s) => json_decode($s, true))->filter()->values()]);
+            ->map(fn ($s) => json_decode($s, true))->filter()
+            ->map(fn ($s) => isset($s['html']) && is_string($s['html']) ? ['html' => preg_replace('/‹(?=[a-z\/!?])/i', '<', $s['html'])] + $s : $s)->values()]); // المعلقة اللي اتعلّقت على 1.0.29–1.0.32 ترجع سليمة
     }
 
     public function store(Request $request)

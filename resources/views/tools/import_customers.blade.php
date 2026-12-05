@@ -30,9 +30,11 @@
         .footer-bar { padding: 9px 14px; background: #f1f5f9; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; align-items: center; }
         .btn-custom { height: 36px; padding: 0 18px; font-size: 13.5px; font-weight: 800; border-radius: 6px; background: #119744; border-color: #119744; }
         .btn-custom:hover:not(:disabled) { background: #0d7a36; }
-        .en-num { font-family: Arial, sans-serif; direction: ltr; display: inline-block; font-weight: 800; }
+        .en-num { font-family: Arial, sans-serif; direction: ltr; font-weight: 800; }
+        td.en-num { text-align: center; }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
 
@@ -71,6 +73,7 @@
                     <tr><td>ملاحظة <small class="text-muted">(اختياري)</small></td><td><select class="map-select" data-field="note"></select></td></tr>
                 </tbody>
             </table>
+            <label class="small fw-bold d-flex align-items-center gap-2">الرصيد بالسالب (-) في الملف معناه (والموجب عكسه): <select id="negMode" onchange="document.querySelector('.map-select').dispatchEvent(new Event('change'))" style="height:31px;font-weight:700;border:1px solid #94a3b8;border-radius:5px"><option value="debit" selected>عليه (مدين)</option><option value="credit">له (دائن)</option></select></label>
         </div>
     </div>
 
@@ -139,7 +142,9 @@
     function parseBalanceCell(rawVal) {
         const str = toEnglishDigits(rawVal).trim();
         if (!str) return { amount: 0, type: 'debit' };
-        const isCredit = str.includes('دائن') || str.includes('له') || str.startsWith('-');
+        const word = /دائن|له/.test(str), neg = str.startsWith('-'); // الكلمة بتحدد، والسالب (-) حسب الاختيار فوق: بيتحسب الرقم بالموجب دايماً
+        const negCredit = document.getElementById('negMode').value === 'credit'; // السالب حسب الاختيار، والموجب عكسه
+        const isCredit = word ? !/عليه|مدين/.test(str) : neg ? negCredit : !negCredit;
         const num = parseFloat(str.replace(/[^0-9.]/g, '')) || 0;
         return { amount: num, type: isCredit ? 'credit' : 'debit' };
     }
@@ -213,7 +218,7 @@
             const balInfo = map.balance !== '__ignore__' ? parseBalanceCell(r[map.balance]) : { amount: 0, type: 'debit' };
             return {
                 code: map.code !== '__ignore__' ? toEnglishDigits(r[map.code]).trim() : '',
-                name: map.name !== '__ignore__' ? String(r[map.name] || '').trim() : '',
+                name: (map.name !== '__ignore__' ? String(r[map.name] || '').trim() : '') || (map.phone !== '__ignore__' ? toEnglishDigits(r[map.phone]).trim() : '') || 'بدون اسم',
                 phone: map.phone !== '__ignore__' ? toEnglishDigits(r[map.phone]).trim() : '',
                 phone2: map.phone2 !== '__ignore__' ? toEnglishDigits(r[map.phone2]).trim() : '',
                 zone: map.zone !== '__ignore__' ? String(r[map.zone] || '').trim() : '',
@@ -223,7 +228,7 @@
                 balance: balInfo.amount,
                 balance_type: balInfo.type
             };
-        }).filter(x => x.name !== '' && x.name !== 'الاسم' && x.name !== 'اسم العميل');
+        });
 
         renderPreview();
     }

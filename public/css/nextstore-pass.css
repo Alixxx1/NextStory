@@ -1,0 +1,37 @@
+/* نافذة باسورد المدير (master + البيع) */
+.ns-pass.modal { z-index: 3000; background: rgba(15, 23, 42, .45); } /* فوق أي نافذة مفتوحة (كانت بتستخبى ورا نافذة الصنف) */
+.ns-pass .modal-dialog { max-width: 340px; }
+.ns-pass .modal-content { border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); background: #fff; font-family: 'Cairo', sans-serif; }
+.ns-pass .modal-body { padding: 22px 22px 14px; text-align: center; }
+.ns-pass .ps-ico { width: 42px; height: 42px; border-radius: 50%; background: #f1f5f9; color: #17283d; display: inline-flex; align-items: center; justify-content: center; font-size: 17px; margin-bottom: 8px; }
+.ns-pass .ps-title { font-size: 16px; font-weight: 800; color: #17283d; margin: 0; }
+.ns-pass .ps-sub { font-size: 12.5px; color: #64748b; font-weight: 600; margin: 3px 0 14px; min-height: 18px; }
+.ns-pass input[type=password] { height: 44px; border: 1px solid #cbd5e1; border-radius: 8px; text-align: center; font: 700 18px Arial, sans-serif; letter-spacing: 3px; box-shadow: none; }
+.ns-pass input[type=password]:focus { border-color: #119744; box-shadow: 0 0 0 3px rgba(17, 151, 68, .12); }
+.ns-pass input.is-invalid { border-color: #dc2626; background-image: none; padding: .375rem .75rem; }
+.ns-pass .ps-err { color: #dc2626; font-size: 12.5px; font-weight: 700; margin-top: 8px; }
+.ns-pass .ps-foot { display: flex; gap: 8px; padding: 0 22px 18px; }
+.ns-pass .ps-foot .btn { flex: 1; height: 38px; border-radius: 8px; font-weight: 700; font-size: 13.5px; }
+.ns-pass .ps-ok { background: #119744; border: 1px solid #119744; color: #fff; }
+.ns-pass .ps-ok:hover { background: #0e7f39; color: #fff; }
+.ns-pass .ps-no { background: #fff; border: 1px solid #cbd5e1; color: #334155; }
+.ns-pass .ps-no:hover { background: #f1f5f9; }
+.ns-pass .ps-drawer { text-align: right; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; margin-top: 12px; }
+.ns-pass .ps-drawer label { font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 4px; }
+.ns-pass .ps-drawer input { height: 40px; text-align: center; font: 700 18px Arial, sans-serif; color: #119744; border: 1px solid #cbd5e1; border-radius: 8px; }
+
+/* نافذة الفواتير اللي ما اتحفظتش (nextstore-drafts.js) */
+.ns-drafts { position: fixed; inset: 0; z-index: 4000; background: rgba(15, 23, 42, .35); display: flex; align-items: center; justify-content: center; font-family: 'Cairo', sans-serif; direction: rtl; }
+.ns-drafts .nd-card { width: min(620px, calc(100vw - 32px)); max-height: 80vh; overflow: auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .14); }
+.ns-drafts .nd-head { padding: 14px 18px 10px; border-bottom: 1px solid #e2e8f0; }
+.ns-drafts .nd-head b { display: block; font-size: 16px; color: #17283d; }
+.ns-drafts .nd-head span { font-size: 12.5px; color: #64748b; font-weight: 600; }
+.ns-drafts table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ns-drafts th { background: #f1f5f9; color: #334155; font-weight: 700; padding: 7px 10px; text-align: right; border-bottom: 1px solid #cbd5e1; }
+.ns-drafts td { padding: 7px 10px; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #1e293b; }
+.ns-drafts .nd-n { font-family: Arial, sans-serif; }
+.ns-drafts .nd-act { text-align: left; white-space: nowrap; }
+.ns-drafts button { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 6px; font: 700 12.5px 'Cairo', sans-serif; padding: 3px 12px; margin-inline-start: 4px; cursor: pointer; }
+.ns-drafts .nd-open { background: #119744; border-color: #119744; color: #fff; }
+.ns-drafts .nd-del:hover { border-color: #dc2626; color: #dc2626; }
+.ns-drafts .nd-foot { padding: 10px 18px; text-align: left; }

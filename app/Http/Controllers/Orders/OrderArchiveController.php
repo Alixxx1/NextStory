@@ -29,6 +29,31 @@ class OrderArchiveController extends Controller
      * جلب الفواتير مع عناصرها وقوائم الفلاتر الديناميكية
      * GET /api/orders/archive
      */
+    /** الباركود ← الصنف: باركود الصنف، باركود عبوة/إضافي، أو ميزان (2 + كود 6 + جرامات 5 + تحقق) ← الصنف ووزنه */
+    private function matchItem(string $raw): ?array
+    {
+        $code = trim(strtr($raw, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
+        if ($code === '' || mb_strlen($code) > 64) return null;
+        $items = DB::table('items')->where('barcode', $code)->get(['id', 'name']); // المحذوف كمان (الفاتورة القديمة)
+        $weight = null;
+        if ($items->isEmpty()) {
+            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], json_encode($code)) . '%';
+            $items = DB::table('items')->where('sub_units', 'like', $like)->get(['id', 'name', 'sub_units'])
+                ->filter(fn ($i) => collect(json_decode((string) $i->sub_units, true) ?: [])->contains(fn ($u) => (string) ($u['barcode'] ?? '') === $code))->values();
+        }
+        if ($items->isEmpty() && preg_match('/^2(\d{6})(\d{5})\d$/', $code, $m)) {
+            $n = (string) (int) $m[1];
+            $items = DB::table('items')->whereIn('barcode', array_unique([$m[1], $n, str_pad($n, 5, '0', STR_PAD_LEFT), str_pad($n, 4, '0', STR_PAD_LEFT)]))->get(['id', 'name']);
+            $weight = (int) $m[2] > 0 ? round((int) $m[2] / 1000, 3) : null;
+        }
+        if ($items->isEmpty()) {
+            $line = DB::table('sales_invoice_items')->where('barcode', $code)->orderByDesc('id')->first(['item_id', 'name']); // صنف اتمسح خالص
+            if (!$line) return null;
+            $items = collect([(object) ['id' => (int) $line->item_id, 'name' => $line->name]]);
+        }
+        return ['ids' => $items->pluck('id')->map(fn ($i) => (int) $i)->all(), 'name' => (string) $items->first()->name, 'weight' => $weight, 'code' => $code];
+    }
+
     public function getOrders(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -40,7 +65,23 @@ class OrderArchiveController extends Controller
         ]);
         $showDeleted = filter_var($request->query('deleted', false), FILTER_VALIDATE_BOOLEAN);
 
-        $query = SalesInvoice::with(['items', 'customer:id,code']);
+        $query = SalesInvoice::with(['items', 'customer:id,code'])->withSum('activeReturns as return_cost', 'cost_total');
+
+        // بحث بباركود صنف (عادي/عبوة/إضافي/ميزان بوزنه): كل الفواتير اللي فيها الصنف من غير تقيد بالوردية أو التاريخ
+        $match = $request->filled('item') ? $this->matchItem((string) $request->query('item')) : null;
+        if ($request->filled('item')) {
+            if (!$match) {
+                return response()->json(['ok' => true, 'orders' => [], 'item_match' => null, 'message' => 'الباركود ده مش متسجل لأي صنف']);
+            }
+            $ids = $match['ids'];
+            $query->whereHas('items', fn ($q) => $q->where(fn ($w) => $w->whereIn('item_id', $ids)->orWhere('barcode', $match['code'])));
+            $orders = $query->orderByDesc('invoice_date')->orderByDesc('id')->limit(300)->get()->map(fn (SalesInvoice $inv) => $this->formatInvoiceForArchive($inv));
+            if ($match['weight']) { // نفس الوزن بالظبط فوق
+                $exact = fn ($o) => collect($o['items'] ?? [])->contains(fn ($l) => in_array((int) ($l['item_id'] ?? 0), $ids, true) && abs((float) ($l['qty'] ?? 0) - $match['weight']) < 0.0005);
+                $orders = $orders->map(fn ($o) => $o + ['item_exact' => $exact($o)])->sortByDesc('item_exact')->values();
+            }
+            return response()->json(['ok' => true, 'orders' => $orders->values(), 'item_match' => ['name' => $match['name'], 'weight' => $match['weight'], 'ids' => $ids]]);
+        }
 
         if ($showDeleted) {
             $query->onlyTrashed();
@@ -172,11 +213,11 @@ class OrderArchiveController extends Controller
      * تحديث تكلفة الفاتورة وإعادة حساب الربح
      * PATCH /api/orders/{id}/cost
      */
-    /** آخر فاتورة اتحفظت (للمستخدم الحالي لو موجودة) لعارض الفاتورة في شاشة البيع: Ctrl+F1 */
+    /** آخر فاتورة اتحفظت في المحل كله (أي جهاز وأي مستخدم) لعارض الفاتورة في شاشة البيع: Ctrl+F1
+     *  (كانت آخر فاتورة للمستخدم الحالي، فالجهاز التابع كان بيفضل يفتح فاتورة قديمة) */
     public function last(): JsonResponse
     {
-        $base = fn () => SalesInvoice::with(['items', 'customer:id,code'])->where('status', 'closed')->orderByDesc('id');
-        $inv = $base()->where('created_by_id', PosAuth::id())->first() ?: $base()->first();
+        $inv = SalesInvoice::with(['items', 'customer:id,code'])->withSum('activeReturns as return_cost', 'cost_total')->where('status', 'closed')->orderByDesc('id')->first();
 
         return $inv ? response()->json(['ok' => true, 'order' => $this->formatInvoiceForArchive($inv)])
             : response()->json(['ok' => false, 'message' => 'مفيش فواتير محفوظة لسه.'], 404);
@@ -188,9 +229,9 @@ class OrderArchiveController extends Controller
         $invoice = SalesInvoice::withTrashed()->with('items')->findOrFail($id);
 
         [$revenue] = $invoice->remainingStoreRevenueAndCost();
-        $newCost = round((float) $validated['cost'], 2);
+        $newCost = round((float) $validated['cost'], 2); // التكلفة المكتوبة = تكلفة اللي اتباع فعلاً (بعد المرتجع)
         $invoice->update([
-            'cost_total'   => $newCost,
+            'cost_total'   => round($newCost + (float) $invoice->activeReturns()->sum('cost_total'), 2),
             'profit_total' => round($revenue - $newCost, 2),
             'is_synced'    => false,
         ]);
@@ -275,7 +316,8 @@ class OrderArchiveController extends Controller
      */
     private function formatInvoiceForArchive(SalesInvoice $inv): array
     {
-        $items = $inv->items->map(function ($item) {
+        $cost = \App\Support\PosAuth::seesCost(); // التكلفة والربح للمسموح لهم بس
+        $items = $inv->items->map(function ($item) use ($cost) {
             return [
                 'id'            => $item->id,
                 'item_id'       => $item->item_id,
@@ -285,7 +327,7 @@ class OrderArchiveController extends Controller
                 'qty'           => (float) $item->qty,
                 'returned_qty'  => (float) $item->returned_qty,
                 'price'         => (float) $item->price,
-                'cost'          => (float) $item->cost,
+                'cost'          => $cost ? (float) $item->cost : 0,
                 'total'         => (float) $item->total,
                 'is_external'   => (bool) $item->is_external,
             ];
@@ -323,6 +365,7 @@ class OrderArchiveController extends Controller
             'customerAddress' => $inv->customer_address ?: '',
             'customerZone'    => $inv->customer_zone ?: '',
             'customerCode'    => $inv->customer_id ? (string) ($inv->customer->code ?? '') : '',
+            'customerVip'     => (bool) ($inv->customer->is_vip ?? false),
             'snippet'         => $snippet ?: '—',
             'qty'             => (float) ($inv->total_qty ?: collect($items)->sum('qty')),
             'grossTotal'      => (float) $inv->gross_total,
@@ -330,7 +373,7 @@ class OrderArchiveController extends Controller
             'invoiceDiscount' => (float) $inv->invoice_discount,
             'rounding'        => (float) $inv->rounding_adjustment,
             'itemDiscount'    => (float) $inv->item_discount,
-            'cost'            => (float) $inv->cost_total,
+            'cost'            => !$cost ? 0 : max(0, round((float) $inv->cost_total - (float) ($inv->return_cost ?? $inv->activeReturns()->sum('cost_total')), 2)), // تكلفة اللي اتباع فعلاً (بعد تكلفة المرتجع)
             'paid'            => (float) $inv->paid_amount,
             'returnsValue'    => (float) $inv->returns_value,
             'createdBy'       => $inv->created_by ?: '—',

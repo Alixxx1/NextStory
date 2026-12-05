@@ -15,7 +15,11 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        // $schedule->command('inspire')->hourly();
+        if (config('license.hq_enabled')) { // سيرفر المالك: عينة موارد كل 5 دقايق + مسح الأقدم من 90 يوم
+            $schedule->command('hq:server-sample')->everyFiveMinutes();
+            $schedule->command('hq:server-sample --prune')->dailyAt('04:20');
+            $schedule->command('store:receipts-clean')->dailyAt('04:40'); // صور وصولات التحويل اللي ما اتراجعتش
+        }
     }
 
     /**

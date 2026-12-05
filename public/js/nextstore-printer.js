@@ -35,6 +35,12 @@
             return data.printers || [];
         },
 
+        // فتح الدرج (Electron بس)؛ في المتصفح ما بيعملش حاجة
+        async openDrawer(printer) {
+            const api = window.electronAPI;
+            return api && api.openDrawer ? api.openDrawer(printer || '') : { ok: false, browser: true };
+        },
+
         async silentPrint(options) {
             const api = window.electronAPI;
             options = { ...options, html: String(options.html || '').replace(/src="\/(?!\/)/g, `src="${location.origin}/`) };
@@ -50,13 +56,14 @@
                     comPort: options.comPort || '',
                     pageWidth: options.pageWidth || 576,
                     savePrintImages: Boolean(options.savePrintImages),
-                    label: options.label || null
+                    label: options.label || null,
+                    openDrawer: Boolean(options.openDrawer)
                 };
                 try {
                     return await api.silentPrint(payload);
                 } catch (error) {
                     if (!payload.useBackupOnFailure || !payload.backupPrinterName) throw error;
-                    return api.silentPrint({ ...payload, printerName: payload.backupPrinterName });
+                    return api.silentPrint({ ...payload, printerName: payload.backupPrinterName, openDrawer: false });
                 }
             }
 

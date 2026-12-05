@@ -365,6 +365,7 @@
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
     <link rel="stylesheet" href="/css/nextstore-employees.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp emp-page">
 
@@ -437,12 +438,11 @@
                         <tr>
                             <th>#</th>
                             <th>الموظف</th>
-                            <th>الحالة / الوظيفة</th>
-                            <th>الهاتف / الطوارئ</th>
-                            <th>الراتب (الساعات)</th>
-                            <th>اليومية / الساعة</th>
-                            <th>صافي المستحق</th>
-                            <th>إجراء سريع</th>
+                            <th>الوظيفة</th>
+                            <th>التليفون</th>
+                            <th>الراتب</th>
+                            <th>المستحق</th>
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody id="employeesTableBody"></tbody>
@@ -586,7 +586,7 @@
             if (filteredEmployees.length === 0) {
                 tbody.innerHTML = `
                     <tr>
-                        <td colspan="8" style="padding:50px 20px; color:var(--ns-muted); font-weight:800;">
+                        <td colspan="7" style="padding:50px 20px; color:var(--ns-muted); font-weight:800;">
                             <i class="fa-solid fa-users-slash" style="font-size:32px; color:#cbd5e1; display:block; margin-bottom:8px;"></i>
                             <div>لا يوجد موظفون مطابقون للبحث الحالي</div>
                             <a href="/employees/create" class="btn-op op-settle" style="margin-top:10px; text-decoration:none; padding:0 16px;">+ إضافة موظف جديد</a>
@@ -604,32 +604,12 @@
 
                 return `
                     <tr data-id="${e.id}" class="${isSel ? 'selected-row' : ''} ${isTerminated ? 'terminated-row' : ''}">
-                        <td class="en-digit">${idx + 1}</td>
-                        <td style="text-align:right; font-weight:900; color:var(--ns-navy);">
-                            ${e.name}
-                            <small style="display:block; color:var(--ns-muted); font-size:10.5px;" class="en-digit">${e.code} ${e.age ? `• ${e.age} سنة` : ''}</small>
-                        </td>
-                        <td>
-                            <span class="badge ${isTerminated ? 'bg-danger' : 'bg-success'}" style="font-size:10.5px; display:inline-block; margin-bottom:2px;">
-                                ${isTerminated ? 'مفصول / منتهي الخدمة' : 'على رأس العمل'}
-                            </span>
-                            <small style="display:block; font-weight:800;">${e.jobTitle}</small>
-                        </td>
-                        <td class="en-digit" style="font-size:11.5px;">
-                            <div>${e.phone}</div>
-                            ${e.emergencyPhone ? `<small style="color:var(--ns-danger);">طوارئ: ${e.emergencyPhone}</small>` : ''}
-                        </td>
-                        <td class="en-digit">
-                            <b>${e.baseSalary} ج</b>
-                            <small style="display:block; color:var(--ns-muted);">(${e.workHours} ساعات)</small>
-                        </td>
-                        <td class="en-digit" style="font-size:11.5px;">
-                            <div>يوم: <b>${e.dailyRate} ج</b></div>
-                            <div style="color:var(--ns-info);">ساعة: <b>${e.hourlyRate} ج</b></div>
-                        </td>
-                        <td class="en-digit" style="font-weight:900; font-size:13.5px; color:${net >= 0 ? 'var(--ns-green-hover)' : 'var(--ns-danger)'};">
-                            ${net.toFixed(2)} ج.م
-                        </td>
+                        <td class="en-digit e-dim">${idx + 1}</td>
+                        <td class="e-name">${e.name}<small class="en-digit">${e.code}</small></td>
+                        <td>${e.jobTitle || '—'}${isTerminated ? '<small class="e-out">مفصول</small>' : ''}</td>
+                        <td class="en-digit">${e.phone || '—'}</td>
+                        <td class="en-digit" title="اليوم ${e.dailyRate} · الساعة ${e.hourlyRate} · ${e.workHours} ساعات">${Number(e.baseSalary).toLocaleString('en')}</td>
+                        <td class="en-digit e-net${net < 0 ? ' neg' : ''}">${net.toLocaleString('en', { maximumFractionDigits: 2 })}</td>
                         <td>
                             <a href="/employees/create?edit=${e.id}" class="btn-op" style="height:28px; padding:0 8px; text-decoration:none;" title="تعديل بيانات الموظف">
                                 <i class="fa-solid fa-pen"></i>
@@ -1442,7 +1422,7 @@ async function executeStatusToggleRequest(emp, payloadData) {
 
         document.getElementById('btnPrintCurrentStatement').addEventListener('click', () => {
             const emp = getSelectedEmployee();
-            if (emp) printStructuredEmployeeSlip(emp, null);
+            if (emp) printStructuredEmployeeSlip(emp, null); else Swal.fire('اختار موظف', 'حدد موظف من الجدول الأول عشان تطبع كشفه.', 'info');
         });
 
         document.getElementById('btnExitPage').addEventListener('click', () => {

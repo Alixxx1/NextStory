@@ -30,9 +30,11 @@
         .footer-bar { padding: 9px 14px; background: #f1f5f9; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; align-items: center; }
         .btn-custom { height: 36px; padding: 0 18px; font-size: 13.5px; font-weight: 800; border-radius: 6px; background: #119744; border-color: #119744; }
         .btn-custom:hover:not(:disabled) { background: #0d7a36; }
-        .en-num { font-family: Arial, sans-serif; direction: ltr; display: inline-block; font-weight: 800; }
+        .en-num { font-family: Arial, sans-serif; direction: ltr; font-weight: 800; }
+        td.en-num { text-align: center; }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
 
@@ -197,7 +199,8 @@
         mappedData = rawRows.map(r => {
             const rawName = map.name !== '__ignore__' ? String(r[map.name] || '').trim() : '';
             const rawComp = map.company !== '__ignore__' ? String(r[map.company] || '').trim() : '';
-            const finalName = rawName || rawComp;
+            const rawPhone = map.phone !== '__ignore__' ? toEnglishDigits(r[map.phone]).trim() : '';
+            const finalName = rawName || rawComp || rawPhone || 'بدون اسم';
             const finalComp = rawComp || rawName;
             const balStr = map.balance !== '__ignore__' ? toEnglishDigits(r[map.balance]) : '0';
 
@@ -209,7 +212,7 @@
                 address: map.address !== '__ignore__' ? String(r[map.address] || '').trim() : '',
                 balance: parseFloat(balStr.replace(/[^0-9.-]/g, '')) || 0
             };
-        }).filter(x => x.name !== '' && x.name !== 'الاسم' && x.name !== 'اسم المورد');
+        });
 
         renderPreview();
     }

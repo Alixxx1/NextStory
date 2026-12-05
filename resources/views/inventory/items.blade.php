@@ -807,10 +807,15 @@
             align-items: center;
             justify-content: space-between;
         }
+        .pe-radio { flex-direction: column; align-items: flex-start !important; gap: 10px; } .pe-radio label { margin: 0 !important; font-size: 15px; font-weight: 700; }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-inventory.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
-<body class="ns-erp">
+<body class="ns-erp inv-page">
+    <script>if (new URLSearchParams(location.search).get('embed')) document.body.classList.add('embed');</script>
+    <style>body.embed > *:not(#itemFormModal):not(script):not(style):not(.swal2-container) { display: none !important; } body.embed { background: transparent; }</style>
 
     <!-- ==================== 1. الهيدر العلوي ==================== -->
     <header class="ns-header">
@@ -859,10 +864,10 @@
                 <select id="mainUnitFilter" class="ns-control" style="width: 170px;">
                     <option value="all">كل وحدات القياس</option>
                     <option value="قطعة">قطعة</option>
-                    <option value="علبة">علبة</option>
-                    <option value="كرتونة">كرتونة</option>
                     <option value="كيلو">كيلو</option>
                     <option value="لتر">لتر</option>
+                    <option value="علبة">علبة</option>
+                    <option value="كرتونة">كرتونة</option>
                     <option value="باكت">باكت</option>
                 </select>
                 <input type="text" id="itemSearchInput" class="ns-control search-center-input"
@@ -961,8 +966,8 @@
                         <div class="ns-menu-item"><label><input type="checkbox" class="chk-filter" data-group="extra" value="disabled_only"> أصناف معطلة 🚫</label></div>
                         <div class="ns-menu-item"><label><input type="checkbox" class="chk-filter" data-group="extra" value="deleted_only"> أصناف محذوفة 🗑️</label></div>
                         <div class="ns-menu-item"><label><input type="checkbox" class="chk-filter" data-group="extra" value="include_all_states"> تضمين كل حالات الأصناف</label></div>
-                        <div class="ns-menu-item"><label><input type="checkbox" class="chk-filter" data-group="extra" value="published_online"> أصناف معروضة بالموقع 🌐</label></div>
-                        <div class="ns-menu-item"><label><input type="checkbox" class="chk-filter" data-group="extra" value="has_online_offer"> أصناف عليها عرض بالموقع 🔥</label></div>
+                        <div class="ns-menu-item"><label><input type="checkbox" class="chk-filter" data-group="extra" value="published_online"> أصناف معروضة في المتجر الإلكتروني</label></div>
+                        <div class="ns-menu-item"><label><input type="checkbox" class="chk-filter" data-group="extra" value="has_online_offer"> أصناف عليها عرض في المتجر الإلكتروني</label></div>
                         <div class="ns-menu-item"><label><input type="checkbox" class="chk-filter" data-group="extra" value="has_image"> أصناف لها صور</label></div>
                         <div class="ns-menu-item"><label><input type="checkbox" class="chk-filter" data-group="extra" value="no_image"> أصناف ليس لها صور</label></div>
                         <div class="ns-menu-item"><label><input type="checkbox" class="chk-filter" data-group="extra" value="multi_barcode"> أصناف لها أكثر من باركود</label></div>
@@ -1144,13 +1149,17 @@
             </div>
 
             <div class="left-export-cluster">
-                <button type="button" class="ns-action-btn" id="btnImportItems">
+                <button type="button" class="ns-action-btn" id="btnImportItems" onclick="location.href='/inventory/import-items'">
                     <i class="fa-solid fa-file-import" style="color: var(--ns-info);"></i>
                     <span>استيراد أصناف</span>
                 </button>
                 <button type="button" class="ns-action-btn" id="btnExportExcel">
                     <i class="fa-solid fa-file-excel" style="color: var(--ns-green);"></i>
                     <span>تصدير إلى Excel</span>
+                </button>
+                <button type="button" class="ns-action-btn" id="btnPriceEdit" title="تحكم في تعديل سعر البيع من شاشة الكاشير">
+                    <i class="fa-solid fa-tag"></i>
+                    <span id="priceEditLbl">تعديل السعر في الكاشير</span>
                 </button>
                 <button type="button" class="ns-action-btn" id="btnPrintList">
                     <i class="fa-solid fa-print"></i>
@@ -1168,272 +1177,105 @@
                 <button type="button" class="btn-close-modal" id="btnCloseItemModal"><i class="fa-solid fa-xmark"></i></button>
             </div>
 
-            <div class="ns-modal-body">
+            <div class="ns-modal-body itm-body">
                 <input type="hidden" id="formItemId" value="">
-
-                <!-- بيانات أساسية -->
-                <div class="fieldset-box">
-                    <div class="fieldset-title">بيانات أساسية</div>
-
-                    <div class="modal-form-row">
-                        <label>النوع:</label>
-                        <div class="radio-group-inline">
-                            <label><input type="radio" name="itemTypeRadio" value="صنف مخزني" checked> صنف مخزني</label>
-                            <label><input type="radio" name="itemTypeRadio" value="صنف خدمي"> صنف خدمي</label>
-                            <label><input type="radio" name="itemTypeRadio" value="خامات"> خامات</label>
-                            <label><input type="radio" name="itemTypeRadio" value="صنف مجمع"> صنف مجمع</label>
+                <div class="itm-grid">
+                    <section class="itm-card">
+                        <div class="itm-h">بيانات الصنف
+                            <div class="itm-seg radio-group-inline">
+                                <label><input type="radio" name="itemTypeRadio" value="صنف مخزني" checked><span>مخزني</span></label>
+                                <label><input type="radio" name="itemTypeRadio" value="صنف خدمي"><span>خدمي</span></label>
+                                <label><input type="radio" name="itemTypeRadio" value="خامات"><span>خامات</span></label>
+                                <label><input type="radio" name="itemTypeRadio" value="صنف مجمع"><span>مجمع</span></label>
+                            </div>
                         </div>
-                    </div>
-
-                    <div class="modal-form-row">
-                        <label>التصنيف: <span style="color:var(--ns-danger)">*</span></label>
-                        <div style="display:flex; gap:6px;">
-                            <select id="formCategorySelect" class="ns-control" style="flex:1;"></select>
-                            <button type="button" class="ns-action-btn" id="btnQuickAddCategory" style="height:31px; padding:0 10px;" title="إضافة تصنيف جديد سريع">
-                                <i class="fa-solid fa-folder-plus" style="color:var(--ns-green);"></i>
-                            </button>
+                        <div class="itm-fields">
+                            <div class="itm-f wide"><label for="formItemName">اسم الصنف <b>*</b></label><input type="text" id="formItemName" class="ns-control" placeholder="اسم الصنف بالكامل"></div>
+                            <div class="itm-f"><label for="formCategorySelect">التصنيف <b>*</b></label>
+                                <div class="itm-in"><select id="formCategorySelect" class="ns-control"></select><button type="button" class="ns-action-btn itm-sq" id="btnQuickAddCategory" title="تصنيف جديد"><i class="fa-solid fa-plus"></i></button></div></div>
+                            <div class="itm-f"><label for="formMainUnit">وحدة القياس</label>
+                                <div class="itm-in"><select id="formMainUnit" class="ns-control">
+                                    <option value="قطعة">قطعة</option><option value="كيلو">كيلو</option><option value="لتر">لتر</option><option value="علبة">علبة</option><option value="كرتونة">كرتونة</option><option value="باكت">باكت</option>
+                                </select><label class="itm-chk" title="وحدة شراء افتراضية"><input type="radio" name="defaultPurchaseUnitRadio" value="main" checked> وحدة الشراء</label></div></div>
+                            <div class="itm-f"><label for="formBarcode">الباركود</label>
+                                <div class="itm-in"><input type="text" id="formBarcode" class="ns-control itm-barcode" value="1000000"><button type="button" class="ns-action-btn itm-sq" id="btnPrintItemBarcode" title="طباعة ملصق الباركود"><i class="fa-solid fa-print"></i></button></div></div>
+                            <div class="itm-f"><label for="formItemDesc">الوصف</label><input type="text" id="formItemDesc" class="ns-control" placeholder="اختياري"></div>
                         </div>
-                    </div>
-
-                    <div class="modal-form-row">
-                        <label>اسم الصنف: <span style="color:var(--ns-danger)">*</span></label>
-                        <input type="text" id="formItemName" class="ns-control" placeholder="اكتب اسم الصنف بالكامل...">
-                    </div>
-
-                    <div class="modal-form-row">
-                        <label>الوصف:</label>
-                        <input type="text" id="formItemDesc" class="ns-control" placeholder="وصف إضافي للصنف (اختياري)...">
-                    </div>
-
-                    <div class="modal-form-row">
-                        <label>وحدة القياس:</label>
-                        <div style="display:flex; align-items:center; gap:14px;">
-                            <select id="formMainUnit" class="ns-control" style="width:180px;">
-                                <option value="قطعة">قطعة</option>
-                                <option value="علبة">علبة</option>
-                                <option value="كرتونة">كرتونة</option>
-                                <option value="كيلو">كيلو</option>
-                                <option value="لتر">لتر</option>
-                                <option value="باكت">باكت</option>
-                            </select>
-                            <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
-                                <input type="radio" name="defaultPurchaseUnitRadio" value="main" checked> وحدة شراء افتراضية
-                            </label>
+                    </section>
+                    <section class="itm-card">
+                        <div class="itm-h">المخزون</div>
+                        <div class="itm-fields">
+                            <div class="itm-f"><label for="formQtyReadonly">الكمية الحالية</label><input type="text" id="formQtyReadonly" class="ns-control readonly-qty-box" value="0" readonly title="الكمية بتدخل من فواتير المشتريات والتسويات"></div>
+                            <div class="itm-f"><label for="formLastBuyDate">آخر تاريخ شراء</label><input type="text" id="formLastBuyDate" class="ns-control itm-num" value="{{ now()->format('Y/m/d') }}"></div>
+                            <div class="itm-f"><label for="formMinStock">الحد الأدنى</label><input type="text" id="formMinStock" class="ns-control itm-num" value="0"></div>
+                            <div class="itm-f"><label for="formMaxStock">الحد الأقصى</label><input type="text" id="formMaxStock" class="ns-control itm-num" value="0"></div>
+                            <div class="itm-f wide"><label for="formSupplierName">آخر مورد</label><input type="text" id="formSupplierName" class="ns-control" placeholder="اختياري"></div>
                         </div>
-                    </div>
-
-                    <div class="modal-form-row">
-                        <label>باركود:</label>
-                        <div style="display:flex; gap:6px; align-items:center;">
-                            <input type="text" id="formBarcode" class="barcode-navy-bar" value="1000000">
-                            <button type="button" class="ns-action-btn" id="btnPrintItemBarcode" style="height:34px; padding:0 10px;" title="طباعة ملصق الباركود">
-                                <i class="fa-solid fa-print"></i>
-                            </button>
+                    </section>
+                    <section class="itm-card itm-price">
+                        <div class="itm-h">التسعير <span id="formProfitMarginPreview" class="itm-badge">هامش ربح القطاعي: 0%</span></div>
+                        <div class="itm-prices">
+                            <div class="itm-f"><label for="formLastBuyPrice">آخر سعر شراء <b>*</b></label>
+                                <div class="itm-in"><input type="text" id="formLastBuyPrice" class="ns-control itm-num" value="0"><label class="itm-chk"><input type="checkbox" id="chkUpdateBuyPrice" checked> تحديث</label></div></div>
+                            <div class="itm-f main"><label for="formRetailPrice">سعر البيع (قطاعي) <b>*</b></label><input type="text" id="formRetailPrice" class="ns-control itm-num" value="0"></div>
+                            <div class="itm-f"><label for="formSemiWholesalePrice">سعر نص جملة</label><input type="text" id="formSemiWholesalePrice" class="ns-control itm-num" value="" placeholder="اختياري"></div>
+                            <div class="itm-f"><label for="formWholesalePrice">سعر جملة</label><input type="text" id="formWholesalePrice" class="ns-control itm-num" value="" placeholder="اختياري"></div>
                         </div>
-                    </div>
+                    </section>
                 </div>
 
-                <!-- التبويبات الـ 4 -->
-                <div>
+                <div class="itm-tabs">
                     <div class="ns-tabs-header">
-                        <button type="button" class="ns-tab-btn active" data-tab="tabStockAndPricing">المخزون والتسعير</button>
-                        <button type="button" class="ns-tab-btn" data-tab="tabSubUnits">العبوات والباركودات</button>
-                        <button type="button" class="ns-tab-btn" data-tab="tabTaxSettings">إعدادات ضريبية</button>
-                        <button type="button" class="ns-tab-btn" data-tab="tabItemOptions">خيارات والموقع</button>
+                        <button type="button" class="ns-tab-btn active" data-tab="tabSubUnits">العبوات والباركودات</button>
+                        <button type="button" class="ns-tab-btn" data-tab="tabItemOptions">خيارات البيع والصورة</button>
+                        <button type="button" class="ns-tab-btn" data-tab="tabStockAndPricing">المتجر الإلكتروني</button>
+                        <button type="button" class="ns-tab-btn" data-tab="tabTaxSettings">الضريبة</button>
                     </div>
 
-                    <!-- تبويب 1: المخزون والتسعير + أسعار متعددة + تسعير وعروض الموقع -->
-                    <div class="ns-tab-pane active" id="tabStockAndPricing">
-                        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
-                            <div class="modal-form-row">
-                                <label>الكمية الحالية:</label>
-                                <input type="text" id="formQtyReadonly" class="ns-control readonly-qty-box" value="0" readonly title="الكمية تُضاف عبر فواتير المشتريات فقط">
-                            </div>
-
-                            <div class="modal-form-row">
-                                <label>آخر سعر شراء: <span style="color:var(--ns-danger)">*</span></label>
-                                <div style="display:flex; align-items:center; gap:8px;">
-                                    <input type="text" id="formLastBuyPrice" class="ns-control" value="0" style="flex:1; text-align:center; font-weight:900;">
-                                    <label style="font-size:12px; display:flex; align-items:center; gap:4px;">
-                                        <input type="checkbox" id="chkUpdateBuyPrice" checked> تحديث
-                                    </label>
-                                </div>
-                            </div>
-
-                            <div class="modal-form-row">
-                                <label>آخر تاريخ شراء:</label>
-                                <input type="text" id="formLastBuyDate" class="ns-control" value="{{ now()->format('Y/m/d') }}" style="text-align:center; direction:ltr;">
-                            </div>
-
-                            <div class="modal-form-row">
-                                <label>الحد الأدنى للمخزون:</label>
-                                <input type="text" id="formMinStock" class="ns-control" value="0" style="text-align:center;">
-                            </div>
-
-                            <div class="modal-form-row">
-                                <label>الحد الأقصى للمخزون:</label>
-                                <input type="text" id="formMaxStock" class="ns-control" value="0" style="text-align:center;">
-                            </div>
-
-                            <div class="modal-form-row">
-                                <label>آخر مورد:</label>
-                                <input type="text" id="formSupplierName" class="ns-control" placeholder="اسم المورد (اختياري)...">
-                            </div>
-                        </div>
-
-                        <!-- قسم التسعير وأسعار متعددة للكاشير -->
-                        <div class="retail-price-highlight" style="margin-top:12px; padding:12px 14px; background:var(--ns-green-soft); border:1.5px solid var(--ns-green); border-radius:8px;">
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:1px dashed #86efac; padding-bottom:6px;">
-                                <span style="font-weight:900; color:var(--ns-navy); font-size:13px;">
-                                    <i class="fa-solid fa-tags" style="color:var(--ns-green);"></i> التسعير وأسعار متعددة (القطاعي أساسي، والجملة اختياري)
-                                </span>
-                                <span id="formProfitMarginPreview" style="font-size:12px; font-weight:900; color:var(--ns-green-hover); background:#fff; padding:2px 10px; border-radius:999px; border:1px solid #86efac;">
-                                    هامش ربح القطاعي: 0%
-                                </span>
-                            </div>
-
-                            <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; align-items:end;">
-                                <div style="display:flex; flex-direction:column; gap:4px;">
-                                    <label style="font-weight:900; color:var(--ns-green-hover); font-size:12.5px;">
-                                        سعر البيع (قطاعي): <span style="color:var(--ns-danger)">*</span>
-                                    </label>
-                                    <div style="display:flex; align-items:center; gap:6px;">
-                                        <input type="text" id="formRetailPrice" class="ns-control" value="0" style="height:36px; font-size:16px; font-weight:900; text-align:center; color:var(--ns-green-hover); border:2px solid var(--ns-green); flex:1; background:#fff;">
-                                        <span style="font-weight:800; font-size:11.5px; color:var(--ns-muted);">ج.م</span>
-                                    </div>
-                                </div>
-
-                                <div style="display:flex; flex-direction:column; gap:4px;">
-                                    <label style="font-weight:800; color:var(--ns-navy); font-size:12px;">
-                                        سعر نص جملة <small style="color:var(--ns-muted);">(اختياري)</small>:
-                                    </label>
-                                    <div style="display:flex; align-items:center; gap:6px;">
-                                        <input type="text" id="formSemiWholesalePrice" class="ns-control" value="" placeholder="اختياري..." style="height:36px; font-size:14.5px; font-weight:800; text-align:center; color:#0284c7; border-color:#93c5fd; flex:1; background:#fff;">
-                                        <span style="font-weight:800; font-size:11.5px; color:var(--ns-muted);">ج.م</span>
-                                    </div>
-                                </div>
-
-                                <div style="display:flex; flex-direction:column; gap:4px;">
-                                    <label style="font-weight:800; color:var(--ns-navy); font-size:12px;">
-                                        سعر جملة <small style="color:var(--ns-muted);">(اختياري)</small>:
-                                    </label>
-                                    <div style="display:flex; align-items:center; gap:6px;">
-                                        <input type="text" id="formWholesalePrice" class="ns-control" value="" placeholder="اختياري..." style="height:36px; font-size:14.5px; font-weight:800; text-align:center; color:#7c3aed; border-color:#c4b5fd; flex:1; background:#fff;">
-                                        <span style="font-weight:800; font-size:11.5px; color:var(--ns-muted);">ج.م</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- قسم تسعير وعروض الموقع الإلكتروني (الأوفر: 100 بدلاً من 150) -->
-                        <div style="margin-top:10px; padding:10px 14px; background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:8px;">
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                                <label style="display:flex; align-items:center; gap:8px; font-weight:900; color:var(--ns-navy); font-size:12.5px; cursor:pointer;">
-                                    <input type="checkbox" id="formPublishedOnline" style="width:16px; height:16px; accent-color:var(--ns-info);">
-                                    <i class="fa-solid fa-globe" style="color:var(--ns-info);"></i>
-                                    <span>عرض هذا الصنف في الموقع الإلكتروني (اختياري)</span>
-                                </label>
-                                <small id="onlineOfferPreviewBadge" style="font-weight:800; color:var(--ns-muted); font-size:11.5px;">
-                                    إذا تُرك سعر الموقع فارغاً سيُعرض بالسعر القطاعي
-                                </small>
-                            </div>
-
-                            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
-                                <div style="display:flex; flex-direction:column; gap:4px;">
-                                    <label style="font-weight:800; color:var(--ns-navy); font-size:12px;">
-                                        سعر البيع على الموقع <small style="color:var(--ns-muted);">(إن اختلف عن الكاشير أو بعد العرض)</small>:
-                                    </label>
-                                    <div style="display:flex; align-items:center; gap:6px;">
-                                        <input type="text" id="formOnlinePrice" class="ns-control" value="" placeholder="مثال: 100 (أو اتركه فارغاً)" style="height:34px; text-align:center; font-weight:900; color:var(--ns-info); flex:1;">
-                                        <span style="font-weight:800; font-size:11.5px; color:var(--ns-muted);">ج.م</span>
-                                    </div>
-                                </div>
-
-                                <div style="display:flex; flex-direction:column; gap:4px;">
-                                    <label style="font-weight:800; color:var(--ns-navy); font-size:12px;">
-                                        السعر قبل الخصم بالموقع <small style="color:var(--ns-danger);">(يظهر مشطوباً مثل: بدلاً من 150)</small>:
-                                    </label>
-                                    <div style="display:flex; align-items:center; gap:6px;">
-                                        <input type="text" id="formOnlineComparePrice" class="ns-control" value="" placeholder="مثال: 150 (اختياري للعروض)" style="height:34px; text-align:center; font-weight:800; color:var(--ns-danger); flex:1;">
-                                        <span style="font-weight:800; font-size:11.5px; color:var(--ns-muted);">ج.م</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- تبويب 2: وحدات القياس الفرعية -->
-                    <div class="ns-tab-pane" id="tabSubUnits">
+                    <div class="ns-tab-pane active" id="tabSubUnits">
                         <div class="xb-box" id="extraBarcodesBox"></div>
                         <table class="table table-sm table-bordered align-middle text-center mb-2">
                             <thead><tr><th style="width:130px">العبوة</th><th style="width:100px">فيها كام</th><th>باركود العبوة</th><th style="width:110px">تكلفتها عليك</th><th style="width:120px">سعر بيعها</th><th style="width:110px">القطعة بكام</th><th style="width:40px"></th></tr></thead>
                             <tbody id="packRows"></tbody>
                         </table>
                         <button type="button" class="ns-action-btn" id="btnAddPackRow"><i class="fa-solid fa-plus"></i> إضافة عبوة / باركود</button>
-                        <small class="text-muted fw-bold me-2">العلبة أو الكرتونة بتتباع بباركودها وسعرها وبتخصم عدد القطع من نفس مخزون الصنف.</small>
+                        <small class="itm-note">العلبة أو الكرتونة بتتباع بباركودها وسعرها وبتخصم عدد القطع من نفس مخزون الصنف.</small>
                     </div>
 
-                    <!-- تبويب 3: إعدادات ضريبية -->
-                    <div class="ns-tab-pane" id="tabTaxSettings">
-                        <div style="display:flex; flex-direction:column; gap:14px; padding:8px 0;">
-                            <label style="display:flex; align-items:center; gap:8px; font-weight:800; color:var(--ns-navy); cursor:pointer;">
-                                <input type="checkbox" id="formTaxIncluded" checked style="width:16px; height:16px;">
-                                <span>الضريبة متضمنة في السعر</span>
-                            </label>
-                            <div class="modal-form-row" style="grid-template-columns: 140px 200px 100px;">
-                                <label>ضريبة القيمة المضافة:</label>
-                                <select id="formTaxMode" class="ns-control">
-                                    <option value="default">الإعدادات الافتراضية</option>
-                                    <option value="exempt">معفى من الضريبة</option>
-                                    <option value="custom">نسبة مخصصة (%)</option>
-                                </select>
-                                <input type="text" id="formTaxRate" class="ns-control" value="0" style="text-align:center;">
+                    <div class="ns-tab-pane" id="tabItemOptions">
+                        <div class="itm-opts">
+                            <div class="itm-checks">
+                                <label class="itm-chk danger"><input type="checkbox" id="formOptDisabled"> تعطيل الصنف (إخفاء من البحث وشاشة البيع)</label>
+                                <div class="itm-in"><label class="itm-chk"><input type="checkbox" id="formOptCommission"> عمولة أثناء البيع</label><input type="text" id="formCommissionVal" class="ns-control" placeholder="قيمة العمولة" style="width:130px; display:none;"></div>
+                                <label class="itm-chk"><input type="checkbox" id="formOptAllowPriceEdit"> إتاحة تعديل السعر في شاشة البيع</label>
+                                <label class="itm-chk"><input type="checkbox" id="formOptPinned"> تثبيت في أول شاشة البيع والمخزن</label>
+                            </div>
+                            <div class="image-uploader-card">
+                                <div class="image-preview-box" id="itemImagePreviewBox"><i class="fa-regular fa-image"></i></div>
+                                <input type="file" id="itemImageFileInput" accept="image/*" style="display:none;">
+                                <div class="itm-in">
+                                    <button type="button" class="ns-action-btn" id="btnTriggerImageUpload">تغيير الصورة</button>
+                                    <button type="button" class="ns-action-btn" id="btnResetItemImage">إزالة</button>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- تبويب 4: خيارات + صورة الصنف -->
-                    <div class="ns-tab-pane" id="tabItemOptions">
-                        <div style="display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap;">
-                            <div style="display:flex; flex-direction:column; gap:11px; flex:1;">
-                                <label style="display:flex; align-items:center; gap:8px; font-weight:800; color:var(--ns-danger); cursor:pointer;">
-                                    <input type="checkbox" id="formOptDisabled" style="width:16px; height:16px;">
-                                    <i class="fa-solid fa-ban"></i>
-                                    <span>تعطيل الصنف (إخفاء من البحث وشاشة البيع)</span>
-                                </label>
-                                <div style="display:flex; align-items:center; gap:10px;">
-                                    <label style="display:flex; align-items:center; gap:8px; font-weight:800; color:var(--ns-navy); cursor:pointer;">
-                                        <input type="checkbox" id="formOptCommission" style="width:16px; height:16px;">
-                                        <span>تحديد عمولة أثناء البيع</span>
-                                    </label>
-                                    <input type="text" id="formCommissionVal" class="ns-control" placeholder="قيمة العمولة ج.م" style="width:130px; height:28px; display:none;">
-                                </div>
-                                <label style="display:flex; align-items:center; gap:8px; font-weight:800; color:var(--ns-navy); cursor:pointer;">
-                                    <input type="checkbox" id="formOptAllowPriceEdit" style="width:16px; height:16px;">
-                                    <span>إتاحة تحديد السعر أثناء البيع (تعديل السعر بالكاشير)</span>
-                                </label>
-                                <label style="display:flex; align-items:center; gap:8px; font-weight:800; color:var(--ns-green-hover); cursor:pointer;">
-                                    <input type="checkbox" id="formOptPinned" style="width:16px; height:16px;">
-                                    <i class="fa-solid fa-thumbtack" style="color:var(--ns-danger);"></i>
-                                    <span>إضافة إلى القائمة المثبتة في شاشة البيع وأول المخزن</span>
-                                </label>
-                            </div>
+                    <div class="ns-tab-pane" id="tabStockAndPricing">
+                        <label class="itm-chk"><input type="checkbox" id="formPublishedOnline"> عرض الصنف في المتجر الإلكتروني</label>
+                        <div class="itm-prices two">
+                            <div class="itm-f"><label for="formOnlinePrice">سعر البيع في المتجر</label><input type="text" id="formOnlinePrice" class="ns-control itm-num" value="" placeholder="فاضي = سعر القطاعي"></div>
+                            <div class="itm-f"><label for="formOnlineComparePrice">السعر قبل الخصم (يظهر مشطوب)</label><input type="text" id="formOnlineComparePrice" class="ns-control itm-num" value="" placeholder="اختياري"></div>
+                        </div>
+                        <small id="onlineOfferPreviewBadge" class="itm-note">لو سعر المتجر فاضي هيتعرض بسعر القطاعي</small>
+                    </div>
 
-                            <div class="image-uploader-card">
-                                <div style="font-weight:800; font-size:12px; margin-bottom:6px; color:var(--ns-navy);">صورة الصنف (للموقع والكاشير):</div>
-                                <div class="image-preview-box" id="itemImagePreviewBox">
-                                    <i class="fa-regular fa-image" style="font-size:36px; color:#60a5fa;"></i>
-                                </div>
-                                <input type="file" id="itemImageFileInput" accept="image/*" style="display:none;">
-                                <div style="display:flex; gap:6px; justify-content:center;">
-                                    <button type="button" class="ns-action-btn" id="btnTriggerImageUpload" style="height:28px; font-size:11.5px;">
-                                        <i class="fa-regular fa-image"></i> تغيير
-                                    </button>
-                                    <button type="button" class="ns-action-btn" id="btnResetItemImage" style="height:28px; font-size:11.5px;">
-                                        <i class="fa-solid fa-rotate-left"></i> إعادة تعيين
-                                    </button>
-                                </div>
-                            </div>
+                    <div class="ns-tab-pane" id="tabTaxSettings">
+                        <label class="itm-chk"><input type="checkbox" id="formTaxIncluded" checked> الضريبة متضمنة في السعر</label>
+                        <div class="itm-prices two">
+                            <div class="itm-f"><label for="formTaxMode">ضريبة القيمة المضافة</label>
+                                <select id="formTaxMode" class="ns-control"><option value="default">الإعدادات الافتراضية</option><option value="exempt">معفى من الضريبة</option><option value="custom">نسبة مخصصة (%)</option></select></div>
+                            <div class="itm-f"><label for="formTaxRate">النسبة %</label><input type="text" id="formTaxRate" class="ns-control itm-num" value="0"></div>
                         </div>
                     </div>
                 </div>
@@ -1609,11 +1451,9 @@
                 if (supFilter !== 'all' && p.supplier !== supFilter) return false;
 
                 if (itemQuery) {
-                    const mName = (p.name || '').toLowerCase().includes(itemQuery);
-                    const mBar = String(p.barcode || '').toLowerCase().includes(itemQuery);
-                    const mDesc = (p.description || '').toLowerCase().includes(itemQuery);
-                    const mCat = (p.categoryName || '').toLowerCase().includes(itemQuery);
-                    if (!mName && !mBar && !mDesc && !mCat) return false;
+                    // مفتاح البحث بيتحسب مرة واحدة لكل صنف (بدل toLowerCase على 2000 صنف مع كل حرف)، وباركود العبوة/الإضافي مطابق بالظبط
+                    const k = p._s || (p._s = ((p.name || '') + ' ' + (p.barcode || '') + ' ' + (p.description || '') + ' ' + (p.categoryName || '')).toLowerCase());
+                    if (!k.includes(itemQuery) && !(Array.isArray(p.subUnits) && p.subUnits.some(u => u && u.barcode && String(u.barcode).toLowerCase() === itemQuery))) return false;
                 }
                 if (supQuery && !(p.supplier || '').toLowerCase().includes(supQuery)) return false;
 
@@ -1783,7 +1623,7 @@
                         <td style="font-weight:800; color:var(--ns-navy);">
                             ${p.isPinned ? '<i class="fa-solid fa-thumbtack pin-icon" title="صنف مثبت"></i>' : ''}
                             ${p.isDisabled ? '<i class="fa-solid fa-ban" style="color:var(--ns-danger); margin-left:4px;" title="صنف معطل"></i>' : ''}
-                            ${p.isPublishedOnline ? '<i class="fa-solid fa-globe" style="color:var(--ns-info); margin-left:4px;" title="معروض بالموقع الإلكتروني"></i>' : ''}
+                            
                             ${p.image ? '<i class="fa-regular fa-image" style="color:var(--ns-green); margin-left:4px;" title="مرفق به صورة"></i>' : ''}
                             ${p.name}
                         </td>
@@ -1970,7 +1810,9 @@
         });
 
         // نافذة إضافة / تعديل الصنف
+        const EMBED_NEXT_BARCODE = @json($embedNextBarcode ?? null);
         function generateAutoBarcode() {
+            if (EMBED_NEXT_BARCODE) return String(EMBED_NEXT_BARCODE);
             let maxBar = 1000000;
             products.forEach(p => {
                 const n = parseInt(toEnglishDigits(p.barcode), 10);
@@ -2040,7 +1882,7 @@
             renderImagePreview();
             updateModalMarginPreview();
 
-            switchModalTab('tabStockAndPricing');
+            switchModalTab('tabSubUnits');
             document.getElementById('itemFormModal').classList.add('open');
             setTimeout(() => document.getElementById('formItemName').focus(), 80);
         }
@@ -2060,7 +1902,7 @@
             if (compareP && compareP > onlineP) {
                 badge.innerHTML = `<span style="color:var(--ns-green-hover);">عرض الموقع: <b>${onlineP} ج.م</b> بدلاً من <del style="color:var(--ns-danger);">${compareP} ج.م</del></span>`;
             } else {
-                badge.textContent = 'إذا تُرك سعر الموقع فارغاً سيُعرض بالسعر القطاعي';
+                badge.textContent = 'لو سعر المتجر فاضي هيتعرض بسعر القطاعي';
             }
         }
 
@@ -2139,6 +1981,7 @@
                     products.unshift(res.item);
                 }
                 populateSuppliersSelect();
+                window.__nsSaved && window.__nsSaved(res.item);
                 document.getElementById('itemFormModal').classList.remove('open');
                 applyFiltersAndSort();
 
@@ -2184,7 +2027,7 @@
             if (currentUploadedImageBase64) {
                 box.innerHTML = `<img src="${currentUploadedImageBase64}" alt="صورة الصنف">`;
             } else {
-                box.innerHTML = `<i class="fa-regular fa-image" style="font-size:36px; color:#60a5fa;"></i>`;
+                box.innerHTML = '<i class="fa-regular fa-image"></i>';
             }
         }
 
@@ -2581,10 +2424,14 @@
             document.getElementById(id).addEventListener('change', applyFiltersAndSort);
         });
 
+        // البحث بعد ما الكتابة تهدى 80ms (السكانر بيكتب 13 رقم في لحظة)، وEnter بيحسمه فوراً من معالج السكان
+        let searchTimer = null;
+        window.__flushItemSearch = () => { if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; applyFiltersAndSort(); } };
         ['itemSearchInput', 'supplierSearchInput'].forEach(id => {
             document.getElementById(id).addEventListener('input', function () {
                 this.value = toEnglishDigits(this.value);
-                applyFiltersAndSort();
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(() => { searchTimer = null; applyFiltersAndSort(); }, 80);
             });
         });
 
@@ -2723,11 +2570,46 @@
 
         document.getElementById('btnPrintList').addEventListener('click', () => NextStorePagePrint.print());
 
+        // تحكم في تعديل سعر البيع في الكاشير: أي كاشير / بباسورد لكل الأصناف / للأصناف المحددة / مقفول نهائي
+        (() => {
+            const btn = document.getElementById('btnPriceEdit'), lbl = document.getElementById('priceEditLbl'), T = { free: 'تعديل السعر: لأي كاشير', all: 'تعديل السعر: بباسورد المدير', selected: 'تعديل السعر: للأصناف المحددة', none: 'تعديل السعر: مقفول' };
+            let mode = 'selected';
+            const show = m => { mode = m; lbl.textContent = T[m]; btn.style.color = m === 'free' ? '#119744' : m === 'none' ? '#dc2626' : ''; };
+            const set = async m => { const r = await fetch('/api/inventory/price-edit-mode', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ mode: m }) }); if (r.ok) show((await r.json()).mode); else Swal.fire('خطأ', 'تعذر تغيير الإعداد', 'error'); };
+            fetch('/api/inventory/price-edit-mode', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(d => show(d.mode)).catch(() => {});
+            btn.addEventListener('click', async () => {
+                const r = await Swal.fire({ title: 'مين يعدّل سعر البيع في الكاشير؟', input: 'radio', inputValue: mode, showCancelButton: true, confirmButtonText: 'حفظ', cancelButtonText: 'إلغاء', confirmButtonColor: '#119744', customClass: { input: 'pe-radio' },
+                    inputOptions: { free: 'أي كاشير، لكل الأصناف، من غير باسورد', all: 'لكل الأصناف، بصلاحية تعديل السعر أو باسورد المدير', selected: 'للأصناف المحددة بس، بصلاحية أو باسورد المدير', none: 'مقفول نهائي' } });
+                if (r.isConfirmed && r.value && r.value !== mode) set(r.value);
+            });
+        })();
+
         function handleExit() {
             if (window.history.length > 1) window.history.back();
             else window.location.href = '/';
         }
         document.getElementById('btnExitPage').addEventListener('click', handleExit);
+
+        // البحث دايماً جاهز: أي كتابة/سكان من أي مكان تروح لخانة البحث، والسكان التاني بيمسح اللي قبله، والباركود الجديد بيتعرض عليه التسجيل
+        (() => {
+            const inp = document.getElementById('itemSearchInput'); let scanned = false;
+            document.addEventListener('keydown', e => {
+                if (Swal.isVisible() || document.getElementById('itemFormModal').classList.contains('open') || e.ctrlKey || e.altKey || e.metaKey) return;
+                const t = e.target, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t !== inp;
+                if (typing || e.key.length !== 1) return;
+                if (t !== inp) inp.focus();
+                if (scanned) { inp.select(); scanned = false; }
+            }, true);
+            inp.addEventListener('keydown', async e => {
+                if (e.key !== 'Enter' || !inp.value.trim()) return;
+                e.preventDefault(); scanned = true; window.__flushItemSearch(); applyFiltersAndSort();
+                if (filteredProducts.length) { activeRowIndex = 0; highlightActiveRow(); return inp.select(); }
+                const code = toEnglishDigits(inp.value).trim();
+                if (!(await Swal.fire({ icon: 'question', title: 'الصنف ده مش موجود', text: 'تسجله دلوقتي؟', showCancelButton: true, confirmButtonText: 'تسجيل صنف جديد', cancelButtonText: 'لأ', confirmButtonColor: '#119744' })).isConfirmed) return inp.select();
+                openItemFormModal(null); if (/^\d+$/.test(code)) document.getElementById('formBarcode').value = code;
+            });
+            if (!new URLSearchParams(location.search).get('embed')) inp.focus();
+        })();
 
         document.addEventListener('keydown', (e) => {
             if (Swal.isVisible()) return;
@@ -2778,6 +2660,15 @@
         function init() {
             loadAllInventoryData();
             applyFiltersAndSort();
+            // وضع النافذة المدمجة (من المشتريات/البيع): نفس نموذج الصنف بس، وبيبلّغ الشاشة الأم بالحفظ أو القفل
+            const Q = new URLSearchParams(location.search);
+            if (Q.get('embed')) {
+                const modal = document.getElementById('itemFormModal'); let saved = null;
+                window.__nsSaved = it => { saved = it; };
+                new MutationObserver(() => { if (!modal.classList.contains('open')) parent.postMessage({ nsItemForm: 1, item: saved }, location.origin); }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+                if (Q.has('edit')) { const p = products.find(x => String(x.id) === Q.get('edit')); p ? openItemFormModal(p) : parent.postMessage({ nsItemForm: 1, item: null }, location.origin); }
+                else { openItemFormModal(null); if (Q.get('new')) document.getElementById('formBarcode').value = Q.get('new'); }
+            }
         }
 
         init();
@@ -2785,6 +2676,6 @@
     </script>
     @include('partials.page-print', ['page' => 'inventory'])
     <script src="/js/nextstore-nav.js"></script>
-    <script src="/js/nextstore-alerts.js"></script>
+    @unless (request()->boolean('embed'))<script src="/js/nextstore-alerts.js"></script>@endunless
 </body>
 </html>

@@ -101,3 +101,53 @@ body.emp-page .field-box label { white-space: nowrap; overflow: hidden; text-ove
     body.emp-page .grid-4, body.emp-page .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     body.emp-page .salary-live-ribbon { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* الشكل البسيط (الهوية الجديدة): أوزان 400–600، زوايا 4/6، من غير كبسولات ولا ألوان في الأرقام */
+body.emp-page :is(.ns-panel, .section-card, .kpi-box, .ribbon-stat, .emp-card-item, .termination-card) { border-radius: 6px !important; }
+body.emp-page :is(.btn-op, .ns-input, .ns-select, .hour-preset-btn, .age-badge-box, .view-tab-btn, .view-tabs, .btn-save-emp, .doc-check-chip) { border-radius: 4px !important; }
+body.emp-page :is(.btn-op, .view-tab-btn, .hour-preset-btn, .btn-save-emp) { font-weight: 500 !important; }
+body.emp-page :is(.ns-input, .ns-select, .ns-table tbody td, .kpi-box small, .ribbon-stat small) { font-weight: 400 !important; }
+body.emp-page :is(.field-box label, .section-card-title, .ns-panel-header) { font-weight: 500 !important; }
+body.emp-page :is(.kpi-box strong, .ribbon-stat strong) { font-weight: 600 !important; color: #16202c !important; }
+body.emp-page .kpi-box:last-child, body.emp-page .ribbon-stat:last-child { background: #fff !important; border-color: #cbd5e1 !important; border-top: 2px solid #119744 !important; }
+body.emp-page .ns-table thead th { background: #f3f5f8 !important; color: #4a5868 !important; font-weight: 500 !important; }
+body.emp-page .ns-table tbody tr:nth-child(even) { background: #fff; }
+body.emp-page .ns-table tbody tr:hover { background: #f6f8fa; }
+body.emp-page .ns-table tbody tr.selected-row { background: #e8f5ee !important; }
+body.emp-page .ns-table tbody tr.terminated-row { background: #fff; color: #94a3b8; }
+body.emp-page .ns-table td.e-name { text-align: right; font-weight: 500 !important; color: #16202c; }
+body.emp-page .ns-table td small { display: block; font-size: 11px; color: #94a3b8; font-weight: 400; }
+body.emp-page .ns-table td small.e-out { color: #b42318; }
+body.emp-page .ns-table td.e-dim { color: #94a3b8; }
+body.emp-page .ns-table td.e-net { font-weight: 600 !important; color: #16202c; }
+body.emp-page .ns-table td.e-net.neg { color: #b42318; }
+body.emp-page .btn-op i { color: #64748b !important; }
+body.emp-page .section-card-title i, body.emp-page .ns-panel-header i { display: none; }
+body.emp-page .hour-preset-btn.active, body.emp-page .doc-check-chip:has(input:checked) { background: #fff; color: #119744; border-color: #119744; }
+body.emp-page .table-foot { font-weight: 400; }
+body.emp-page .table-foot b, body.emp-page .table-foot .due b { color: #16202c; font-weight: 600; }
+body.emp-page .status-pill { border-radius: 4px; font-weight: 500; }
+body.emp-page .status-pill.active { background: #fff; color: #16202c; border-color: #119744; }
+/* إضافة موظف: البيانات الإضافية مطوية تحت */
+body.emp-page details.emp-more { border: 1px solid #e2e8f0; border-radius: 6px; padding: 0 14px; background: #fff; }
+body.emp-page details.emp-more > summary { cursor: pointer; padding: 10px 0; color: #4a5868; font-weight: 500; list-style: none; }
+body.emp-page details.emp-more > summary::before { content: '+ '; color: #119744; }
+body.emp-page details.emp-more[open] > summary::before { content: '− '; }
+body.emp-page details.emp-more[open] { padding-bottom: 12px; }
+body.emp-page .emp-basic { display: grid; grid-template-columns: 110px minmax(180px, 2fr) 150px repeat(3, minmax(130px, 1fr)); gap: 10px 12px; align-items: end; }
+body.emp-page .emp-basic .field-box:nth-child(7) { grid-column: span 2; }
+body.emp-page .emp-basic .field-box:nth-child(8) { grid-column: span 2; }
+body.emp-page .emp-calc { margin-top: 12px; padding-top: 10px; border-top: 1px solid #eef1f5; color: #64748b; }
+body.emp-page .emp-calc b { color: #16202c; font-weight: 600; margin-inline: 3px; }
+body.emp-page .emp-extra { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; align-items: end; }
+body.emp-page .emp-extra .wide { grid-column: 1 / -1; }
+body.emp-page .hours-selector-wrap { display: flex; gap: 6px; }
+body.emp-page .hours-selector-wrap .hour-preset-btn { flex: 1; min-width: 0; }
+@media (max-width: 1200px) { body.emp-page .emp-basic { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+body.emp-page .emp-card-item { padding: 8px 12px; margin-bottom: 6px; }
+body.emp-page .emp-card-item strong { font-weight: 500; color: #16202c; }
+body.emp-page .emp-card-item .emp-sal { font-weight: 600; color: #16202c; }
+body.emp-page .emp-card-item .emp-sub { font-size: 12px; color: #64748b; margin-top: 2px; }
+body.emp-page .emp-basic .field-box:nth-child(7), body.emp-page .emp-basic .field-box:nth-child(8) { grid-column: span 3; }
+body.emp-page #formModeBadge { border-radius: 3px; font-weight: 500; background: #fff; }
+body.emp-page .emp-card-item .en-digit { font-weight: 400; }

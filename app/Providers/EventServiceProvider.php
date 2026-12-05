@@ -27,7 +27,10 @@ class EventServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        //
+        // التحديث (migrate عند أول تشغيل لنسخة جديدة): إعدادات المحل تفضل زي ما هي
+        foreach ([\Illuminate\Database\Events\MigrationsEnded::class, \Illuminate\Database\Events\NoPendingMigrations::class] as $e) {
+            Event::listen($e, fn () => config('license.hq_enabled') || app()->runningUnitTests() ? null : rescue(fn () => \App\Support\SystemSettings::afterUpdate()));
+        }
     }
 
     /**

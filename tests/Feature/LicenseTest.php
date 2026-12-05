@@ -54,7 +54,8 @@ class LicenseTest extends TestCase
 
     private function hqLogin(): self
     {
-        return $this->withSession(['hq_admin' => 1]);
+        Hq::seed();
+        return $this->withSession(['hq_admin' => 1, 'hq_pw' => substr(sha1((string) DB::table('hq_admins')->where('id', 1)->value('password')), 0, 16)]);
     }
 
     public function test_locked_without_license_and_activation_screen_open(): void
@@ -153,6 +154,27 @@ class LicenseTest extends TestCase
         $this->issue(['expires_at' => null, 'plan' => 'lifetime']);
         $this->get('/login')->assertOk();
         $this->assertNull(License::state()['days_left']);
+    }
+
+    public function test_manager_warned_ten_days_before_expiry_after_each_important_action(): void
+    {
+        $this->grant('yearly');
+        $this->assertNull($this->user()->getJson('/api/security/pending')->json('license'));
+        $this->issue(['expires_at' => time() + 3 * 86400 - 60]);
+        $l = $this->user()->getJson('/api/security/pending')->assertOk()->json('license');
+        $this->assertSame(3, $l['days']);
+        \App\Support\SecurityAlert::raise('test', 'عملية مهمة');
+        $this->assertNotSame($l['nudge'], $this->user()->getJson('/api/security/pending')->json('license.nudge'));
+        $this->withSession(['pos_user' => ['id' => 2, 'role' => 'cashier', 'permissions' => [], 'shift_id' => 1]])->getJson('/api/security/pending')->assertJson(['manager' => false])->assertJsonMissing(['license']);
+    }
+
+    public function test_background_tick_command_carries_sync_and_lock_flags(): void
+    {
+        $c = \App\Http\Middleware\EnsureLicense::tickCommand(true, true);
+        $this->assertStringContainsString('ns:tick --sync --lock', $c);
+        $this->assertStringContainsString('-d opcache.enable_cli=0', $c, 'عملية الخلفية من غير OPcache (ويندوز ASLR)');
+        $this->assertStringEndsWith('ns:tick', \App\Http\Middleware\EnsureLicense::tickCommand(false, false));
+        $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('ns:tick', ['--lock' => true])); // الأمر بيقبل العلم
     }
 
     public function test_plan_durations(): void
@@ -316,27 +338,27 @@ class LicenseTest extends TestCase
         $this->assertSame(1, DB::table('cloud_items')->count());
         $this->assertSame(1, DB::table('cloud_parties')->where('kind', 'customer')->count());
 
-        // موبايل المالك
-        $this->postJson('/cloud-mobile/login', ['store' => $s->store_uuid, 'password' => 'bad'])->assertRedirect();
-        DB::table('hq_stores')->where('id', $s->id)->update(['mobile_password' => \Illuminate\Support\Facades\Hash::make('123456')]);
-        $this->post('/cloud-mobile/login', ['store' => $s->store_uuid, 'password' => '123456'])->assertRedirect('/cloud-mobile');
-        $m = $this->withSession(['cloud_store' => $s->id]);
-        $m->getJson('/cloud-mobile/data')->assertOk()->assertJsonPath('sales', 250)->assertJsonPath('orders', 1)->assertJsonPath('shortages.0.name', 'سكر');
-        $m->postJson('/cloud-mobile/voucher', ['type' => 'receipt', 'party_kind' => 'customer', 'party_id' => $cid, 'amount' => 200, 'note' => 'تحصيل'])->assertOk();
+        // موقع التاجر: حسابه من لوحة المالك
+        $mid = DB::table('hq_merchants')->insertGetId(['name' => 'علي', 'phone' => '010', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('hq_stores')->where('id', $s->id)->update(['merchant_id' => $mid]);
+        $this->hqLogin()->post(self::PORTAL . "/merchants/$mid/account", ['username' => 'ali', 'password' => 'secret1'])->assertSessionHas('ok');
         $this->flushSession();
-        $this->getJson('/cloud-mobile/data')->assertStatus(401);
+        $this->post('/cloud/login', ['username' => 'ali', 'password' => 'bad'])->assertSessionHas('err');
+        $this->post('/cloud/login', ['username' => 'ali', 'password' => 'secret1'])->assertRedirect('/cloud');
+        $this->getJson('/cloud/api/summary')->assertOk()->assertJsonPath('sales', 250)->assertJsonPath('orders', 1);
+        $this->getJson('/cloud/api/stock?short=1')->assertOk()->assertJsonPath('rows.0.name', 'سكر');
+        $this->postJson('/cloud/api/voucher', ['store' => $s->id, 'type' => 'receipt', 'party_kind' => 'customer', 'party_id' => $cid, 'amount' => 200, 'note' => 'تحصيل'])->assertOk();
+        $this->post('/cloud/logout')->assertRedirect('/cloud');
+        $this->getJson('/cloud/api/summary')->assertStatus(401);
 
-        // الكاشير يستلمه معلقاً ولا يؤثر على الرصيد قبل الاعتماد
+        // صاحب الحساب (مدير): السند بيتسجل في الفرع على طول من غير اعتماد الكاشير، والصفحة هنا سجل بس
         $this->assertTrue(CloudSync::push()[0]);
         $v = DB::table('remote_vouchers')->first();
-        $this->assertSame('pending', $v->status);
-        $this->assertEquals(500, DB::table('customers')->find($cid)->balance);
-
-        $this->user()->post("/admin/remote-vouchers/{$v->id}", ['do' => 'approve'])->assertRedirect();
+        $this->assertSame('approved', $v->status);
         $this->assertEquals(300, DB::table('customers')->find($cid)->balance);
-        $this->assertSame('approved', DB::table('remote_vouchers')->first()->status);
+        $this->assertTrue(CloudSync::push()[0]);
         $this->assertSame('approved', DB::table('cloud_vouchers')->first()->status);
-        $this->user()->post("/admin/remote-vouchers/{$v->id}", ['do' => 'approve'])->assertNotFound();
+        $this->user()->post("/admin/remote-vouchers/{$v->id}", ['do' => 'approve'])->assertNotFound(); // مرة واحدة
     }
 
     public function test_ecommerce_api_catalog_and_order_webhook(): void
@@ -373,5 +395,91 @@ class LicenseTest extends TestCase
         // كمية أكبر من المتاحة
         $this->postJson('/api/v1/store/orders', ['external_id' => 'WEB-2'] + array_replace($order, ['items' => [['barcode' => '777', 'qty' => 50]]]), $h)->assertStatus(422);
         $this->assertSame(1, DB::table('sales_invoices')->count());
+    }
+
+    public function test_branches_group_under_one_merchant_and_heartbeat_reports_devices(): void
+    {
+        $req = fn ($fp, $name) => $this->postJson('/api/hq/request', ['d' => License::seal(['store_name' => $name, 'owner' => 'علي', 'phone' => '0100 123', 'fingerprint' => $fp])])->assertOk();
+        $req($a = str_repeat('a', 64), 'عطارة حدائق');
+        $req(str_repeat('b', 64), 'عطارة المعادي');
+        [$ra, $rb] = DB::table('hq_requests')->orderBy('id')->pluck('id')->all();
+
+        $this->hqLogin()->post(self::PORTAL . "/requests/{$ra}/approve", ['plan' => 'monthly', 'tier' => 'cloud_pro', 'branch' => 'حدائق الأهرام'])->assertRedirect();
+        $m = DB::table('hq_merchants')->first();
+        $this->assertSame((int) $m->id, Hq::guessMerchant('0100123'), 'نفس الرقم = نفس التاجر');
+        $this->hqLogin()->get(self::PORTAL . '/requests')->assertOk()->assertSee('فرع لـ علي');
+        $this->hqLogin()->post(self::PORTAL . "/requests/{$rb}/approve", ['plan' => 'monthly', 'tier' => 'local_pos', 'merchant_id' => $m->id, 'branch' => 'المعادي'])->assertRedirect();
+        $this->assertSame(1, DB::table('hq_merchants')->count());
+        $this->assertEquals(['حدائق الأهرام', 'المعادي'], DB::table('hq_stores')->where('merchant_id', $m->id)->orderBy('id')->pluck('branch_name')->all());
+
+        $this->postJson('/api/hq/heartbeat', ['d' => License::seal(['fp' => $a, 'v' => '1.0.5', 'clients' => [['ip' => '192.168.50.2', 'user' => 'عمر', 'at' => time()]]])])->assertOk();
+        $sid = DB::table('hq_stores')->where('fingerprint', $a)->value('id');
+        $this->assertEquals(['master', 'client'], DB::table('hq_devices')->where('store_id', $sid)->orderBy('id')->pluck('role')->all());
+        $this->assertSame('1.0.5', DB::table('hq_stores')->where('id', $sid)->value('app_version'));
+        $this->hqLogin()->get(self::PORTAL . '/merchants')->assertOk()->assertSee('حدائق الأهرام')->assertSee('المعادي')->assertSee('192.168.50.2')->assertSee('عمر');
+    }
+
+    /** أخطاء الفرع: بتتجمع (نفس الخطأ = عدّاد) وبتوصل مع النبضة ← لوحة المالك "أخطاء الفروع" (اتشاف/اتحل، ويرجع جديد لو اتكرر) */
+    public function test_branch_errors_reach_owner_portal_with_heartbeat(): void
+    {
+        $this->postJson('/api/hq/request', ['d' => License::seal(['store_name' => 'عطارة', 'owner' => 'علي', 'phone' => '0100', 'fingerprint' => $fp = str_repeat('e', 64)])])->assertOk();
+        $this->hqLogin()->post(self::PORTAL . '/requests/' . DB::table('hq_requests')->value('id') . '/approve', ['plan' => 'monthly', 'branch' => 'الرئيسي'])->assertRedirect();
+
+        config(['license.hq_enabled' => false]);
+        @unlink(storage_path('app/errors.json'));
+        \App\Support\ErrorReport::record('whatsapp', 'The browser is already running for C:\x 12', 'settings');
+        \App\Support\ErrorReport::record('whatsapp', 'The browser is already running for C:\x 99', 'settings'); // نفس الخطأ برقم تاني
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureLicense::class)->withSession(['pos_user' => ['id' => 1, 'full_name' => 'م', 'role' => 'user', 'permissions' => []]])->postJson('/api/pos/client-error', ['kind' => 'page', 'm' => 'x is undefined', 'w' => '/pos/sales'])->assertOk();
+        $p = \App\Support\ErrorReport::pending();
+        $this->assertCount(2, $p);
+        $this->assertSame(2, collect($p)->firstWhere('k', 'whatsapp')['n']);
+
+        config(['license.hq_enabled' => true]);
+        $this->postJson('/api/hq/heartbeat', ['d' => License::seal(['fp' => $fp, 'v' => '1.0.17', 'errors' => $p + [9 => ['h' => ['bad'], 'm' => 'x']]])])->assertOk();
+        $this->assertSame(2, DB::table('hq_errors')->count(), 'السطر المتلاعب فيه بيتشال');
+        \App\Support\ErrorReport::sent($p);
+        $this->assertSame([], \App\Support\ErrorReport::pending());
+
+        $e = DB::table('hq_errors')->where('kind', 'whatsapp')->first();
+        $this->hqLogin()->get(self::PORTAL . '/errors')->assertOk()->assertSee('The browser is already running')->assertSee('عطارة')->assertSee('1.0.17');
+        $this->hqLogin()->post(self::PORTAL . "/errors/{$e->id}", ['do' => 'fixed'])->assertRedirect();
+        $this->postJson('/api/hq/heartbeat', ['d' => License::seal(['fp' => $fp, 'v' => '1.0.17', 'errors' => [['h' => $e->hash, 'k' => 'whatsapp', 'm' => $e->message, 'n' => 3]]])])->assertOk();
+        $this->assertSame(['new', 3], [DB::table('hq_errors')->find($e->id)->status, (int) DB::table('hq_errors')->find($e->id)->hits], 'اتكرر بعد ما اتحل ← جديد');
+    }
+
+    /** اقتراح/مشكلة من نافذة "حول": طابور على الجهاز ← النبضة ← لوحة المالك (مرة واحدة، ومن غير أكواد) */
+    public function test_branch_feedback_reaches_owner_portal_once_and_safely(): void
+    {
+        $this->postJson('/api/hq/request', ['d' => License::seal(['store_name' => 'عطارة', 'owner' => 'علي', 'phone' => '0100', 'fingerprint' => $fp = str_repeat('f', 64)])])->assertOk();
+        $this->hqLogin()->post(self::PORTAL . '/requests/' . DB::table('hq_requests')->value('id') . '/approve', ['plan' => 'monthly', 'branch' => 'الرئيسي'])->assertRedirect();
+
+        config(['license.hq_enabled' => false]);
+        @unlink(storage_path('app/feedback.json'));
+        $as = fn () => $this->withoutMiddleware(\App\Http\Middleware\EnsureLicense::class)->withSession(['pos_user' => ['id' => 1, 'full_name' => 'عمر', 'role' => 'user', 'permissions' => []]]);
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureLicense::class)->postJson('/api/pos/feedback', ['type' => 'idea', 'message' => 'من غير دخول'])->assertStatus(401);
+        \Illuminate\Support\Facades\Cache::flush(); // عدّاد حد الإرسال من تشغيلة قبل كده
+        $as()->postJson('/api/pos/feedback', ['type' => 'idea', 'message' => '<script>alert(1)</script> عايز تقرير بالساعة'])->assertOk();
+        $as()->postJson('/api/pos/feedback', ['type' => 'hack', 'message' => 'xxxxxx'])->assertStatus(422);
+        $as()->postJson('/api/pos/feedback', ['type' => 'bug', 'message' => 'abc'])->assertStatus(422);
+        $as()->postJson('/api/pos/feedback', ['type' => 'bug', 'message' => 'الطباعة بتعلّق', 'phone' => '<b>'])->assertStatus(422);
+        $as()->postJson('/api/pos/feedback', ['type' => 'bug', 'message' => 'الطباعة بتعلّق'])->assertOk();
+        $as()->postJson('/api/pos/feedback', ['type' => 'bug', 'message' => 'رسالة سادسة'])->assertStatus(429); // 5 كل 10 دقايق
+        $p = \App\Support\Feedback::pending();
+        $this->assertCount(2, $p);
+        $this->assertSame('عمر', $p[0]['by']);
+
+        config(['license.hq_enabled' => true]);
+        for ($i = 0; $i < 2; $i++) { // الرد ضاع والفرع بعتها تاني ← سطر واحد
+            $this->postJson('/api/hq/heartbeat', ['d' => License::seal(['fp' => $fp, 'v' => '1.0.29', 'feedback' => $p + [5 => ['id' => ['x'], 'm' => 'bad'], 6 => ['id' => 'y', 'm' => ['arr']]]])])->assertOk();
+        }
+        $this->assertSame(2, DB::table('hq_feedback')->count(), 'مرة واحدة والمتلاعب فيه بيتشال');
+        $this->assertSame(2, License::open($this->postJson('/api/hq/heartbeat', ['d' => License::seal(['fp' => $fp, 'feedback' => $p])])->json('d'))['feedback_ok']);
+        \App\Support\Feedback::sent($p);
+        $this->assertSame([], \App\Support\Feedback::pending());
+        $this->hqLogin()->get(self::PORTAL . '/feedback')->assertOk()->assertSee('عايز تقرير بالساعة')->assertSee('عمر')->assertDontSee('<script>alert(1)</script>', false);
+        $id = DB::table('hq_feedback')->value('id');
+        $this->hqLogin()->post(self::PORTAL . "/feedback/{$id}", ['do' => 'done'])->assertRedirect();
+        $this->assertSame('done', DB::table('hq_feedback')->find($id)->status);
+        @unlink(storage_path('app/feedback.json'));
     }
 }

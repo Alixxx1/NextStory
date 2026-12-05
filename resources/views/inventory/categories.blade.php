@@ -515,8 +515,10 @@
         }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-inventory.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
-<body class="ns-erp">
+<body class="ns-erp inv-page">
 
     <header class="ns-header">
         <div class="ns-header-title">
@@ -525,7 +527,7 @@
             </div>
             <div>
                 <h1><span class="module-badge">قسم المخزون</span>تحرير قائمة التصنيفات</h1>
-                <span>المسار: inventory/categories - إدارة شجرة التصنيفات والأقسام المخزنية</span>
+                <span>التصنيفات وعدد الأصناف في كل تصنيف</span>
             </div>
         </div>
 
@@ -600,6 +602,11 @@
                     <i class="fa-solid fa-folder-minus" id="deleteBtnIcon"></i>
                     <span id="deleteBtnText">حذف</span>
                 </button>
+
+                <a href="/inventory/categories/assign" class="side-btn" title="نقل كذا صنف لتصنيف مرة واحدة">
+                    <i class="fa-solid fa-right-left"></i>
+                    <span>توزيع الأصناف</span>
+                </a>
 
                 <div class="side-stats-card">
                     <div class="stat-line">

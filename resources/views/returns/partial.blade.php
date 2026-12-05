@@ -4,448 +4,293 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>مرتجع مبيعات جزئي | NextStore SaaS</title>
+    <title>مرتجع مبيعات | NextStore</title>
     <link rel="stylesheet" href="/vendor/bootstrap/bootstrap.rtl.min.css">
     <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="/vendor/sweetalert2/sweetalert2.min.css">
-
-    <style>
-        :root { --primary: #119744; --dark: #2c3e50; --bg-color: #f4f6f9; }
-        body {
-            background-color: var(--bg-color);
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            height: 100vh; overflow: hidden; display: flex; flex-direction: column; padding: 15px; gap: 15px;
-        }
-        .en-digit { font-family: Arial, sans-serif; direction: ltr; font-weight: bold; }
-
-        /* الهيدر */
-        .page-header {
-            background: white; border-radius: 8px; padding: 15px 20px;
-            display: flex; justify-content: space-between; align-items: center;
-            border: 1px solid #dce1e6; box-shadow: 0 2px 5px rgba(0,0,0,0.02);
-            border-right: 4px solid var(--primary);
-        }
-
-        /* مساحة العمل (نصفين) */
-        .workspace { display: flex; gap: 15px; flex-grow: 1; overflow: hidden; }
-        .tables-section { display: flex; flex-direction: column; flex-grow: 1; gap: 15px; overflow: hidden; }
-
-        .grid-box {
-            background: white; border-radius: 8px; border: 1px solid #dce1e6;
-            display: flex; flex-direction: column; overflow: hidden; flex: 1;
-        }
-        .grid-title {
-            background: var(--dark); color: white; padding: 10px 15px;
-            margin: 0; font-size: 15px; font-weight: bold;
-        }
-        .grid-title.return-title { background: #dc3545; }
-
-        .table-container { flex-grow: 1; overflow-y: auto; }
-        .custom-table { width: 100%; border-collapse: collapse; }
-        .custom-table th {
-            background: #f8f9fa; color: #495057; position: sticky; top: 0;
-            padding: 10px; font-size: 13px; text-align: center; border-bottom: 2px solid #dee2e6;
-        }
-        .custom-table td {
-            padding: 8px; text-align: center; vertical-align: middle;
-            border-bottom: 1px solid #eee; font-weight: bold; font-size: 14px;
-        }
-        .original-item { cursor: pointer; transition: 0.2s; }
-        .original-item:hover { background-color: #eaf6ee; }
-        .returned-item { background-color: #f8d7da !important; cursor: pointer; }
-
-        /* الملخص الجانبي */
-        .summary-section {
-            width: 350px; background: white; border-radius: 8px; border: 1px solid #dce1e6;
-            display: flex; flex-direction: column; padding: 20px;
-        }
-        .summary-box {
-            background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 8px;
-            padding: 15px; margin-bottom: 15px;
-        }
-        .summary-box label { font-size: 14px; color: #6c757d; font-weight: bold; display: block; margin-bottom: 5px;}
-        .summary-box .value { font-size: 24px; color: var(--dark); font-weight: 900; font-family: monospace;}
-
-        .return-value-box { background: #fff3cd; border-color: #ffe69c; }
-        .return-value-box .value { color: #dc3545; }
-
-        .btn-action { width: 100%; font-weight: bold; font-size: 16px; padding: 12px; border-radius: 6px; margin-bottom: 10px;}
-    </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <style>
+        body { height: 100vh; overflow: hidden; display: flex; flex-direction: column; margin: 0; padding: 10px 12px; gap: 8px; }
+        body.swal2-height-auto { height: 100vh !important; } /* التنبيه كان بيقصّر الصفحة وراه */
+        .num { font-family: Arial, sans-serif; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+        .rt-card { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; }
+        .rt-head { display: flex; align-items: center; gap: 14px; padding: 8px 14px; flex-wrap: wrap; }
+        .rt-head h1 { font-size: 18px; font-weight: 800; color: #17283d; margin: 0; }
+        .rt-head h1 i { color: #119744; }
+        .rt-meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; font-weight: 700; color: #64748b; }
+        .rt-meta b { color: #0f172a; }
+        .rt-btn { height: 38px; padding: 0 14px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #1e293b; font-weight: 800; font-size: 13.5px; }
+        .rt-btn:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; }
+        .rt-btn:disabled { opacity: .45; }
+        .rt-btn.main { background: #119744; border-color: #119744; color: #fff; height: 48px; font-size: 16px; }
+        .rt-btn.main:hover:not(:disabled) { background: #0d7a36; }
+        .rt-work { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 320px; gap: 8px; }
+        .rt-list { display: grid; grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px; min-height: 0; }
+        .rt-box { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+        .rt-title { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid #e2e8f0; font-weight: 800; font-size: 14px; color: #17283d; }
+        .rt-title small { color: #64748b; font-weight: 700; }
+        .rt-title.red { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
+        .rt-bar { display: flex; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+        .rt-bar input { flex: 1; min-width: 0; height: 38px; border: 1px solid #cbd5e1; border-radius: 7px; padding: 0 12px; font-weight: 700; }
+        .rt-bar input:focus { outline: 2px solid #119744; outline-offset: -1px; }
+        .rt-scroll { overflow: auto; flex: 1; min-height: 0; }
+        .rt-table { width: 100%; border-collapse: collapse; font-size: 14px; user-select: none; }
+        .rt-table th { position: sticky; top: 0; z-index: 1; background: #e9edf2; color: #334155; font-size: 12.5px; font-weight: 800; padding: 7px 8px; text-align: center; white-space: nowrap; }
+        .rt-table td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; text-align: center; font-weight: 700; color: #0f172a; white-space: nowrap; }
+        .rt-table th.nm, .rt-table td.nm { text-align: right; white-space: normal; width: 100%; }
+        .rt-table tr[data-i] { cursor: pointer; }
+        .rt-table tr[data-i]:hover td { background: #f8fafc; }
+        .rt-table tr.on td { background: #fef2f2; }
+        .rt-table tr.cur td { box-shadow: inset 0 1px #119744, inset 0 -1px #119744; }
+        .rt-table tr.done { cursor: default; }
+        .rt-table tr.done td { color: #94a3b8; background: #f8fafc; }
+        .rt-old { display: inline-block; font-size: 11.5px; font-weight: 800; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 5px; padding: 0 6px; margin-inline-start: 6px; }
+        .rt-ic { width: 32px; height: 30px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #334155; }
+        .rt-ic:hover { background: #f1f5f9; } .rt-ic.del { color: #dc2626; }
+        .rt-val { color: #dc2626 !important; min-width: 84px; }
+        /* نافذة الكمية */
+        .rq .modal-content { border: 1px solid #cbd5e1; border-radius: 10px; }
+        .rq .modal-header { background: #17283d; color: #fff; padding: 10px 14px; }
+        .rq .modal-header h6 { margin: 0; font-weight: 800; font-size: 15px; }
+        .rq-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+        .rq-info div { border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px; text-align: center; }
+        .rq-info span { display: block; font-size: 12px; color: #64748b; font-weight: 700; }
+        .rq-info b { font-size: 16px; }
+        .rq-step { display: flex; align-items: stretch; border: 1px solid #94a3b8; border-radius: 9px; overflow: hidden; height: 58px; }
+        .rq-step button { width: 58px; border: 0; background: #f1f5f9; font: 800 24px Arial; color: #17283d; }
+        .rq-step button:hover { background: #e2e8f0; }
+        .rq-step input { flex: 1; min-width: 0; border: 0; text-align: center; font: 800 28px Arial; }
+        .rq-step input:focus { outline: none; background: #f0fdf4; }
+        .rq-val { display: flex; justify-content: space-between; margin: 10px 2px 0; font-weight: 800; color: #64748b; }
+        .rq-val b { color: #dc2626; font-size: 18px; }
+        .rt-side { display: flex; flex-direction: column; min-height: 0; padding: 12px; gap: 8px; }
+        .rt-sum { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; font-size: 14px; color: #64748b; padding: 6px 0; border-bottom: 1px solid #e2e8f0; }
+        .rt-sum b { color: #0f172a; font-size: 16px; }
+        .rt-big { border: 1px solid #fecaca; background: #fef2f2; border-radius: 8px; padding: 8px 12px; }
+        .rt-big span { font-weight: 800; font-size: 13px; color: #991b1b; }
+        .rt-big b { display: block; font-size: 30px; line-height: 1.2; color: #dc2626; }
+        .rt-hint { font-size: 12px; font-weight: 700; color: #64748b; line-height: 1.9; }
+        .rt-hint kbd { background: #fff; color: #334155; border: 1px solid #cbd5e1; font-family: Arial, sans-serif; }
+        .rt-empty { padding: 40px; text-align: center; color: #64748b; font-weight: 700; }
+        @media (max-width: 900px) { .rt-work { grid-template-columns: 1fr 250px; } .rt-big b { font-size: 24px; } }
+    </style>
+    <link href="/vendor/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
-
-    <div class="page-header">
-        <div>
-            <h4 class="m-0 fw-bold"><i class="fas fa-reply text-danger me-2"></i> مرتجع جزئي للفاتورة</h4>
-            <span class="text-muted fw-bold d-block mt-1">
-                العميل: <span class="text-primary" id="return-customer-name">-</span> |
-                رقم الفاتورة: <span class="en-digit text-dark" id="return-invoice-number">-</span>
-            </span>
+    <header class="rt-card rt-head">
+        <h1><i class="fas fa-rotate-left"></i> <span id="rtTitle">مرتجع مبيعات</span></h1>
+        <div class="rt-meta">
+            <span>فاتورة <b class="num" id="rtNo">—</b></span><span>العميل <b id="rtCust">—</b></span>
+            <span>التاريخ <b class="num" id="rtDate">—</b></span><span>الكاشير <b id="rtCashier">—</b></span>
         </div>
-        <button class="btn btn-outline-danger fw-bold" id="close-partial-return"><i class="fas fa-times me-1"></i> إغلاق (Esc)</button>
-    </div>
+        <button type="button" class="rt-btn ms-auto" id="btnExitReturn"><i class="fas fa-xmark"></i> خروج (Esc)</button>
+    </header>
+    <div id="rtMsg"></div>
 
-    <div class="workspace">
-        {{-- قسم الجداول --}}
-        <div class="tables-section">
-            {{-- 1. جدول الأصناف الأصلية --}}
-            <div class="grid-box">
-                <h5 class="grid-title"><i class="fas fa-box-open me-2"></i> أصناف الفاتورة (اضغط مرتين على الصنف لإرجاعه)</h5>
-                <div class="table-container">
-                    <table class="custom-table" id="originalTable">
-                        <thead>
-                            <tr>
-                                <th width="40%">اسم الصنف</th>
-                                <th width="15%">سعر الوحدة</th>
-                                <th width="15%">الكمية المباعة</th>
-                                <th width="15%">الكمية المرتجعة</th>
-                                <th width="15%">الإجمالي</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
+    <main class="rt-work">
+        <section class="rt-list">
+            <div class="rt-card rt-box">
+                <div class="rt-bar">
+                    <input id="rtSearch" autocomplete="off" placeholder="امسح باركود الصنف اللي راجع، أو اكتب اسمه (F3)">
+                    <button type="button" class="rt-btn" id="rtAll">إرجاع الفاتورة كلها</button>
+                </div>
+                <div class="rt-scroll">
+                    <table class="rt-table">
+                        <thead><tr><th class="nm">أصناف الفاتورة — دوس على الصنف اللي راجع</th><th>السعر</th><th>المباع</th><th>المتاح للإرجاع</th></tr></thead>
+                        <tbody id="rtRows"><tr><td colspan="4" class="rt-empty">جاري تحميل الفاتورة...</td></tr></tbody>
                     </table>
                 </div>
             </div>
-
-            {{-- 2. جدول المرتجعات --}}
-            <div class="grid-box">
-                <h5 class="grid-title return-title"><i class="fas fa-undo-alt me-2"></i> الأصناف المسترجعة (اضغط مرتين على السطر لإلغائه من المرتجع الحالي)</h5>
-                <div class="table-container">
-                    <table class="custom-table" id="returnedTable">
-                        <thead>
-                            <tr>
-                                <th width="40%">اسم الصنف</th>
-                                <th width="20%">سعر الوحدة</th>
-                                <th width="20%">الكمية المسترجعة</th>
-                                <th width="20%">قيمة المرتجع</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
+            <div class="rt-card rt-box">
+                <div class="rt-title red"><i class="fas fa-rotate-left"></i> الأصناف المرتجعة <small id="rtBackHint"></small>
+                    <button type="button" class="rt-btn ms-auto" id="rtClear" style="height:30px">مسح الكل</button></div>
+                <div class="rt-scroll">
+                    <table class="rt-table">
+                        <thead><tr><th class="nm">الصنف</th><th>الكمية الراجعة</th><th>السعر</th><th>قيمة المرتجع</th><th></th></tr></thead>
+                        <tbody id="rtBack"></tbody>
                     </table>
                 </div>
             </div>
+        </section>
+
+        <aside class="rt-card rt-side">
+            <div class="rt-sum"><span>إجمالي الفاتورة</span><b class="num" id="rtTotal">0.00</b></div>
+            <div class="rt-sum" id="rtOldRow" hidden><span>رجع منها قبل كده</span><b class="num" id="rtOld">0.00</b></div>
+            <div class="rt-big"><span>قيمة المرتجع ده (<span id="rtCount">0</span> صنف)</span><b class="num" id="rtNow">0.00</b></div>
+            <div class="rt-sum" id="rtCreditRow" hidden><span>يتخصم من حساب العميل</span><b class="num" id="rtCredit">0.00</b></div>
+            <div class="rt-sum"><span>يرجع للعميل نقدي</span><b class="num" id="rtCash">0.00</b></div>
+            <div class="rt-sum"><span>الفاتورة بعد المرتجع</span><b class="num text-success" id="rtAfter">0.00</b></div>
+            <div class="rt-hint mt-auto"><kbd>↑</kbd> <kbd>↓</kbd> تنقّل · <kbd>Enter</kbd> أو دوسة على الصنف = الكمية · <kbd>F10</kbd> تنفيذ</div>
+            <button type="button" class="rt-btn main" id="rtSave"><i class="fas fa-check"></i> تنفيذ المرتجع (F10)</button>
+            <button type="button" class="rt-btn" id="rtPrint"><i class="fas fa-print"></i> طباعة الفاتورة المحدثة</button>
+        </aside>
+    </main>
+
+    <div class="modal rq" id="rqModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered" style="max-width:420px"><div class="modal-content">
+        <div class="modal-header"><h6 id="rqName">إرجاع صنف</h6><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <div class="rq-info"><div><span>المباع</span><b class="num" id="rqSold"></b></div><div><span>رجع قبل كده</span><b class="num" id="rqOld"></b></div><div><span>المتاح</span><b class="num text-success" id="rqMax"></b></div></div>
+            <label class="fw-bold mb-1" style="font-size:13px;color:#475569">الكمية الراجعة <span id="rqUnit"></span></label>
+            <div class="rq-step"><button type="button" data-q="1">+</button><input id="rqQty" class="num" inputmode="decimal" autocomplete="off"><button type="button" data-q="-1">−</button></div>
+            <div class="rq-val"><span>قيمة المرتجع</span><b class="num" id="rqVal">0.00</b></div>
         </div>
-
-        {{-- قسم الملخص --}}
-        <div class="summary-section">
-            <div class="summary-box">
-                <label>قيمة الفاتورة الأصلية:</label>
-                <div class="value en-digit" id="original-invoice-total">0.00 ج.م</div>
-            </div>
-
-            <div class="summary-box return-value-box shadow-sm">
-                <label>قيمة المرتجع الحالية:</label>
-                <div class="value en-digit" id="total-return-value">0.00 ج.م</div>
-            </div>
-
-            <div class="summary-box">
-                <label>قيمة الفاتورة بعد المرتجع:</label>
-                <div class="value en-digit text-success" id="total-after-return">0.00 ج.م</div>
-            </div>
-
-            <div class="mt-auto">
-                <button class="btn btn-success btn-action shadow-sm" id="btn-save-return">
-                    <i class="fas fa-check-circle me-1"></i> تنفيذ المرتجع
-                </button>
-                <button class="btn btn-secondary btn-action" id="btn-print-updated">
-                    <i class="fas fa-print me-1"></i> طباعة الفاتورة المحدثة
-                </button>
-            </div>
-        </div>
-    </div>
-
-    {{-- مودال إدخال كمية المرتجع --}}
-    <div class="modal fade" id="returnQtyModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-sm">
-            <div class="modal-content border-0 shadow">
-                <div class="modal-header bg-danger text-white py-2">
-                    <h6 class="modal-title fw-bold">إرجاع صنف</h6>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body text-center">
-                    <h6 id="modal-item-name" class="fw-bold mb-3">اسم الصنف</h6>
-                    <label class="form-label text-muted">الكمية المراد إرجاعها (بحد أقصى <span id="modal-max-qty"></span>):</label>
-                    <input type="number" id="modal-return-qty" class="form-control form-control-lg text-center fw-bold en-digit mb-3" min="0.001" step="any">
-                    <input type="hidden" id="modal-item-id">
-                    <input type="hidden" id="modal-item-price">
-                    <button class="btn btn-danger w-100 fw-bold" id="btn-confirm-qty">تأكيد (Enter)</button>
-                </div>
-            </div>
-        </div>
-    </div>
+        <div class="modal-footer justify-content-between"><button type="button" class="rt-btn" id="rqAllBtn">الكمية كلها</button>
+            <span><button type="button" class="rt-btn" data-bs-dismiss="modal">إلغاء</button> <button type="button" class="rt-btn" id="rqOk" style="background:#119744;border-color:#119744;color:#fff">تأكيد (Enter)</button></span></div>
+    </div></div></div>
 
     <script src="/vendor/jquery/jquery-3.6.0.min.js"></script>
     <script src="/vendor/bootstrap/bootstrap.bundle.min.js"></script>
     <script src="/vendor/sweetalert2/sweetalert2.all.min.js"></script>
-
     <script>
-    $(document).ready(function() {
+    (() => {
         'use strict';
+        const $ = id => document.getElementById(id);
+        const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const money = v => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const r3 = v => Math.round(v * 1000) / 1000;
+        // الأرقام إنجليزي دايماً حتى لو الكيبورد عربي (خانة number كانت بتعرضها ١٢٣ على ويندوز عربي)
+        const digits = v => String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,،]/g, '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+        const params = new URLSearchParams(location.search);
+        const invoiceNo = params.get('invoice') || '', wantedReturn = params.get('return_id') || 'new';
+        let invoice = null, editing = null, lines = [], cur = -1, saving = false;
 
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        const returnParams = new URLSearchParams(window.location.search);
-        const requestedInvoiceNo = returnParams.get('invoice') || '';
-        const requestedReturnId = returnParams.get('return_id') || 'new';
-
-        let invoice = null;
-        let originalTotal = 0;
-        let editingTransaction = null;
-
-        function itemQuantity(items, itemId) {
-            return (items || []).reduce((sum, item) => String(item.id) === String(itemId) ? sum + (Number(item.quantity) || 0) : sum, 0);
-        }
-
-        // 1. جلب بيانات الفاتورة من قاعدة البيانات الحقيقية
-        async function loadInvoiceFromDatabase() {
-            if (!requestedInvoiceNo) {
-                showFatalError('يرجى تحديد رقم الفاتورة المطلوب إرجاعها.');
-                return;
-            }
-
+        const fatal = m => { $('rtMsg').innerHTML = `<div class="alert alert-danger fw-bold mb-0 py-2">${esc(m)}</div>`; $('rtRows').innerHTML = '<tr><td colspan="4" class="rt-empty">مفيش فاتورة معروضة.</td></tr>'; ['rtSave', 'rtPrint', 'rtAll', 'rtClear'].forEach(i => $(i).disabled = true); };
+        async function load() {
+            if (!invoiceNo) return fatal('يرجى تحديد رقم الفاتورة المطلوب إرجاعها.');
             try {
-                const res = await fetch(`/api/returns/invoice-details?invoice=${encodeURIComponent(requestedInvoiceNo)}`, {
-                    headers: { 'Accept': 'application/json' }
-                });
+                const res = await fetch(`/api/returns/invoice-details?invoice=${encodeURIComponent(invoiceNo)}`, { headers: { Accept: 'application/json' } });
                 const out = await res.json().catch(() => ({}));
-                if (!res.ok || !out.invoice) {
-                    throw new Error(out.message || 'تعذر تحميل الفاتورة من قاعدة البيانات.');
-                }
-
-                invoice = out.invoice;
-                initializeReturnScreen();
-            } catch (error) {
-                console.error('تعذر تحميل الفاتورة للمرتجع الجزئي:', error);
-                showFatalError(error.message);
-            }
+                if (!res.ok || !out.invoice) throw new Error(out.message || 'تعذر تحميل الفاتورة.');
+                invoice = out.invoice; init();
+            } catch (e) { fatal(e.message === 'Failed to fetch' ? 'مفيش اتصال بالجهاز الرئيسي، حاول تاني.' : e.message); }
         }
 
-        function showFatalError(message) {
-            $('body').prepend(`
-                <div class="alert alert-danger fw-bold mb-0 d-flex justify-content-between align-items-center" role="alert">
-                    <span>تعذر تحميل الفاتورة: ${$('<div>').text(message).html()}</span>
-                    <a href="/orders/archive" class="btn btn-sm btn-outline-danger fw-bold">العودة للأرشيف</a>
-                </div>
-            `);
-            $('#btn-save-return, #btn-print-updated').prop('disabled', true);
-        }
-
-        function initializeReturnScreen() {
-            originalTotal = Number(invoice.total) || 0;
-            $('#return-customer-name').text(invoice.customerName || 'عميل نقدي');
-            $('#return-invoice-number').text(invoice.number);
-            $('#original-invoice-total').text(originalTotal.toFixed(2) + ' ج.م');
-            $('#total-after-return').text(originalTotal.toFixed(2) + ' ج.م');
-
-            const returnTransactions = Array.isArray(invoice.returnTransactions) ? invoice.returnTransactions : [];
-            editingTransaction = requestedReturnId === 'new'
-                ? null
-                : returnTransactions.find(t => (String(t.id) === String(requestedReturnId) || String(t.dbId) === String(requestedReturnId)) && !t.deleted) || null;
-
-            if (requestedReturnId !== 'new' && !editingTransaction) {
-                $('body').prepend('<div class="alert alert-warning fw-bold mb-0" role="alert">لم يتم العثور على حركة المرتجع المطلوبة. يمكنك تسجيل مرتجع جديد الآن.</div>');
-            }
-
-            const otherTransactions = returnTransactions.filter(t => t !== editingTransaction && !t.deleted);
-
-            $('#originalTable tbody').empty();
-            $('#returnedTable tbody').empty();
-
-            invoice.items.forEach((item, index) => {
-                const itemId = String(item.id || `item-${index + 1}`);
-                const quantity = Number(item.quantity) || 0;
-                const price = Number(item.netPrice ?? item.price) || 0;
-                const returnedBeforeEdit = otherTransactions.reduce((sum, t) => sum + itemQuantity(t.items, itemId), 0);
-                const currentReturnQuantity = editingTransaction ? itemQuantity(editingTransaction.items, itemId) : 0;
-                const returnedQuantity = returnedBeforeEdit + currentReturnQuantity;
-                const availableForThisReturn = Math.max(0, Number((quantity - returnedBeforeEdit).toFixed(3)));
-
-                const row = $('<tr>').addClass('original-item')
-                    .attr({
-                        'data-id': itemId,
-                        'data-name': item.name,
-                        'data-price': price,
-                        'data-max-qty': availableForThisReturn,
-                        'data-current-qty': currentReturnQuantity,
-                        'data-base-returned': returnedBeforeEdit
-                    });
-
-                if (returnedQuantity >= quantity) {
-                    row.css('opacity', '0.5');
-                }
-
-                row.append($('<td>').text(item.name));
-                row.append($('<td>').addClass('en-digit').text(price.toFixed(2)));
-                row.append($('<td>').addClass('en-digit max-qty').text(quantity));
-                row.append($('<td>').addClass('en-digit text-danger returned-qty').text(returnedQuantity));
-                row.append($('<td>').addClass('en-digit').text((Number(item.total) || quantity * price).toFixed(2)));
-
-                $('#originalTable tbody').append(row);
+        function init() {
+            const trx = (invoice.returnTransactions || []).filter(t => !t.deleted);
+            editing = wantedReturn === 'new' ? null : trx.find(t => [t.id, t.dbId].some(x => String(x) === wantedReturn)) || null;
+            if (wantedReturn !== 'new' && !editing) $('rtMsg').innerHTML = '<div class="alert alert-warning fw-bold mb-0 py-2">المرتجع المطلوب مش موجود، تقدر تسجّل مرتجع جديد.</div>';
+            const others = trx.filter(t => t !== editing), qtyIn = (items, id) => (items || []).reduce((s, i) => s + (String(i.id) === id ? Number(i.quantity) || 0 : 0), 0);
+            lines = invoice.items.map(i => {
+                const id = String(i.id), old = r3(others.reduce((s, t) => s + qtyIn(t.items, id), 0)), sold = Number(i.quantity) || 0;
+                return { id, name: i.name, barcode: String(i.barcode || ''), price: Number(i.netPrice ?? i.price) || 0, sold, old, whole: !!i.whole, max: Math.max(0, r3(sold - old)), qty: editing ? r3(qtyIn(editing.items, id)) : 0 };
             });
-
-            const selectedReturnItems = editingTransaction ? editingTransaction.items : [];
-            selectedReturnItems.forEach(item => {
-                const itemId = String(item.id);
-                const originalItem = invoice.items.find((invItem, idx) => String(invItem.id || `item-${idx + 1}`) === itemId);
-                if (originalItem && Number(item.quantity) > 0) {
-                    addReturnedItemRow(itemId, originalItem.name, Number(originalItem.netPrice ?? originalItem.price), Number(item.quantity));
-                }
-            });
-
-            calculateTotals();
+            invoice.otherReturns = others.reduce((s, t) => s + Number(t.total || 0), 0);
+            invoice.creditLeft = invoice.customerId ? Math.max(0, Number(invoice.dueAmount || 0) - others.reduce((s, t) => s + Number(t.accountCredit || 0), 0)) : 0;
+            $('rtTitle').textContent = editing ? `تعديل مرتجع ${editing.id}` : 'مرتجع مبيعات';
+            $('rtNo').textContent = '#' + invoice.number; $('rtCust').textContent = invoice.customerName || 'عميل نقدي';
+            $('rtDate').textContent = invoice.createdTime || invoice.createdAt; $('rtCashier').textContent = invoice.cashier || '—';
+            $('rtTotal').textContent = money(invoice.total);
+            cur = lines.findIndex(l => l.max > 0);
+            draw();
         }
 
-        // فتح المودال عند الضغط مرتين على الصنف الأصلي
-        $(document).on('dblclick', '.original-item', function() {
-            let id = $(this).attr('data-id');
-            let name = $(this).attr('data-name');
-            let price = parseFloat($(this).attr('data-price'));
-            let maxQty = parseFloat($(this).attr('data-max-qty'));
-            let alreadyInCurrentReturn = parseFloat($('#returnedTable tr').filter(function() {
-                return String($(this).attr('data-return-id')) === String(id);
-            }).find('.r-qty').text()) || 0;
-            let availableToReturn = Number((maxQty - alreadyInCurrentReturn).toFixed(3));
+        const qn = v => String(Number(Number(v).toFixed(3)));
+        function draw() {
+            const word = digitsOrText($('rtSearch').value), shown = l => !word || l.name.includes(word) || l.barcode.includes(word);
+            $('rtRows').innerHTML = lines.map((l, i) => shown(l) ? `<tr data-i="${i}" class="${l.max <= 0 ? 'done' : l.qty > 0 ? 'on' : ''} ${i === cur ? 'cur' : ''}">
+                <td class="nm">${esc(l.name)}${l.old ? `<span class="rt-old">${l.max <= 0 ? 'رجع كله' : `رجع قبل كده <span class="num">${qn(l.old)}</span>`}</span>` : ''}</td>
+                <td class="num">${money(l.price)}</td><td class="num">${qn(l.sold)}</td><td class="num">${l.max <= 0 ? '—' : qn(l.max - l.qty)}</td></tr>` : '').join('') || '<tr><td colspan="4" class="rt-empty">مفيش صنف بالاسم ده في الفاتورة.</td></tr>';
+            const back = lines.map((l, i) => [l, i]).filter(([l]) => l.qty > 0);
+            $('rtBack').innerHTML = back.map(([l, i]) => `<tr data-b="${i}"><td class="nm">${esc(l.name)}</td><td class="num">${qn(l.qty)}</td><td class="num">${money(l.price)}</td><td class="num rt-val">${money(l.qty * l.price)}</td>
+                <td><button type="button" class="rt-ic" data-edit title="تعديل الكمية"><i class="fas fa-pen"></i></button> <button type="button" class="rt-ic del" data-del title="شيله من المرتجع"><i class="fas fa-trash"></i></button></td></tr>`).join('')
+                || '<tr><td colspan="5" class="rt-empty" style="padding:22px">لسه ما اخترتش أصناف — دوس على الصنف اللي فوق</td></tr>';
+            $('rtBackHint').textContent = back.length ? `(${back.length} صنف)` : '';
+            totals();
+        }
+        const digitsOrText = v => String(v || '').trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 
-            if (availableToReturn <= 0) {
-                Swal.fire({ toast: true, position: 'top-start', icon: 'info', title: 'تم إرجاع كامل كمية هذا الصنف بالفعل', showConfirmButton: false, timer: 1800 });
-                return;
-            }
+        function totals() {
+            const now = Math.round(lines.reduce((s, l) => s + Math.round(l.qty * l.price * 100), 0)) / 100, credit = Math.min(now, invoice.creditLeft);
+            $('rtCount').textContent = lines.filter(l => l.qty > 0).length; $('rtNow').textContent = money(now);
+            $('rtOldRow').hidden = !invoice.otherReturns; $('rtOld').textContent = money(invoice.otherReturns);
+            $('rtCreditRow').hidden = !credit; $('rtCredit').textContent = money(credit); $('rtCash').textContent = money(now - credit);
+            $('rtAfter').textContent = money(Math.max(0, invoice.total - invoice.otherReturns - now));
+            $('rtSave').disabled = saving || !now;
+        }
+        const set = (i, qty) => { const l = lines[i]; if (l && l.max > 0) { l.qty = Math.min(l.max, Math.max(0, r3(Number(qty) || 0))); draw(); } };
+        const toast = (title, icon = 'info') => Swal.fire({ toast: true, position: 'top', icon, title, showConfirmButton: false, timer: 2000 });
 
-            $('#modal-item-id').val(id);
-            $('#modal-item-name').text(name);
-            $('#modal-item-price').val(price);
-            $('#modal-max-qty').text(availableToReturn);
-            $('#modal-return-qty').attr('max', availableToReturn).val(Math.min(1, availableToReturn));
+        // نافذة الكمية
+        const rq = bootstrap.Modal.getOrCreateInstance($('rqModal')); let rqI = -1;
+        const rqNum = () => Number(digits($('rqQty').value)) || 0;
+        const rqShow = () => { const l = lines[rqI]; $('rqVal').textContent = money(Math.min(rqNum(), l.max) * l.price); };
+        function openQty(i, start) {
+            const l = lines[i]; if (!l) return;
+            if (l.max <= 0) return toast('الصنف ده رجع كله قبل كده');
+            cur = rqI = i; draw();
+            $('rqName').textContent = l.name; $('rqSold').textContent = qn(l.sold); $('rqOld').textContent = qn(l.old); $('rqMax').textContent = qn(l.max);
+            $('rqUnit').textContent = l.whole ? '(عدد صحيح)' : '';
+            $('rqQty').value = qn(start ?? (l.qty || Math.min(1, l.max))); rqShow();
+            $('rqModal').addEventListener('shown.bs.modal', () => { $('rqQty').focus(); $('rqQty').select(); }, { once: true });
+            rq.show();
+        }
+        function rqConfirm() {
+            const l = lines[rqI], v = r3(rqNum());
+            if (v > l.max) return toast(`أقصى كمية ترجع من الصنف ده ${qn(l.max)}`, 'warning'), $('rqQty').select();
+            if (l.whole && !Number.isInteger(v)) return toast('الصنف ده بالقطعة: الكمية عدد صحيح', 'warning'), $('rqQty').select();
+            set(rqI, v); rq.hide();
+        }
+        $('rqQty').addEventListener('input', () => { const v = digits($('rqQty').value); if (v !== $('rqQty').value) $('rqQty').value = v; rqShow(); });
+        $('rqModal').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) { $('rqQty').value = qn(Math.max(0, Math.min(lines[rqI].max, rqNum() + Number(b.dataset.q)))); rqShow(); $('rqQty').focus(); } });
+        $('rqModal').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); rqConfirm(); } });
+        $('rqOk').onclick = rqConfirm;
+        $('rqAllBtn').onclick = () => { $('rqQty').value = qn(lines[rqI].max); rqShow(); $('rqQty').focus(); };
+        $('rqModal').addEventListener('hidden.bs.modal', () => $('rtSearch').focus());
 
-            $('#returnQtyModal').modal('show');
-            setTimeout(() => $('#modal-return-qty').trigger('focus').trigger('select'), 250);
+        $('rtRows').addEventListener('click', e => { const tr = e.target.closest('tr[data-i]'); if (tr && invoice) openQty(Number(tr.dataset.i)); });
+        $('rtBack').addEventListener('click', e => {
+            const tr = e.target.closest('tr[data-b]'); if (!tr) return;
+            const i = Number(tr.dataset.b);
+            if (e.target.closest('[data-del]')) return set(i, 0);
+            openQty(i);
         });
+        const focusQty = i => openQty(i);
 
-        // إلغاء صنف من جدول المرتجعات الحالية عند الضغط عليه مرتين
-        $(document).on('dblclick', '#returnedTable tbody tr.returned-item', function() {
-            const id = String($(this).attr('data-return-id'));
-            const removedQty = parseFloat($(this).find('.r-qty').text()) || 0;
-            $(this).remove();
-
-            const originalRow = $('.original-item').filter(function() {
-                return String($(this).attr('data-id')) === id;
-            });
-
-            if (originalRow.length) {
-                const baseRet = parseFloat(originalRow.attr('data-base-returned')) || 0;
-                originalRow.find('.returned-qty').text(baseRet);
-                originalRow.attr('data-current-qty', 0);
-                originalRow.css('opacity', '1');
-            }
-            calculateTotals();
+        const move = d => { for (let i = cur + d; i >= 0 && i < lines.length; i += d) if (lines[i].max > 0 && document.querySelector(`tr[data-i="${i}"]`)) { cur = i; draw(); return document.querySelector(`tr[data-i="${i}"]`).scrollIntoView({ block: 'nearest' }); } };
+        $('rtSearch').addEventListener('input', draw);
+        $('rtSearch').addEventListener('keydown', e => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); const first = document.querySelector('#rtRows tr[data-i]:not(.done)'); if (first) { cur = Number(first.dataset.i); draw(); e.target.blur(); } return; }
+            if (e.key !== 'Enter' || !invoice) return;
+            e.preventDefault();
+            const v = digitsOrText(e.target.value); if (!v) return;
+            const same = lines.map((l, i) => [l, i]).filter(([l]) => l.barcode && (l.barcode === v || /^\d+$/.test(v) && l.barcode.replace(/^0+/, '') === v.replace(/^0+/, '')));
+            const hit = same.find(([l]) => l.qty < l.max) || same[0];
+            const found = hit ? [hit] : lines.map((l, i) => [l, i]).filter(([l]) => l.name.includes(v));
+            if (!found.length) { e.target.select(); return toast('الصنف ده مش في الفاتورة', 'warning'); }
+            if (found.length > 1) return focusQty(found[0][1]);
+            const [l, i] = found[0]; e.target.value = '';
+            if (l.max <= 0) { draw(); return toast('الصنف ده رجع كله قبل كده'); }
+            if (hit && l.qty >= l.max) { draw(); return toast(`الصنف ده متاح منه ${l.max} بس ومتسجلين`); }
+            if (hit) { cur = i; set(i, l.qty + 1); toast(`${l.name}: ${qn(lines[i].qty)}`, 'success'); return e.target.focus(); } // سكان ورا سكان
+            focusQty(i);
         });
-
-        $('#btn-confirm-qty').on('click', confirmReturn);
-        $('#modal-return-qty').on('keydown', function(e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                confirmReturn();
-            }
+        document.addEventListener('keydown', e => {
+            if (document.querySelector('.swal2-popup:not(.swal2-toast)')) return;
+            if (e.key === 'F10') { e.preventDefault(); return $('rtSave').click(); }
+            if (e.key === 'F3') { e.preventDefault(); return $('rtSearch').focus(), $('rtSearch').select(); }
+            if (document.querySelector('.modal.show') || e.target === $('rtSearch') || e.target.matches('input')) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }
+            else if (e.key === 'Enter' && !e.target.matches('button')) { e.preventDefault(); openQty(cur); }
         });
+        $('rtAll').onclick = () => { if (invoice) { lines.forEach(l => l.qty = l.max); draw(); } };
+        $('rtClear').onclick = () => { if (invoice) { lines.forEach(l => l.qty = 0); draw(); $('rtSearch').focus(); } };
 
-        function confirmReturn() {
-            let id = $('#modal-item-id').val();
-            let name = $('#modal-item-name').text();
-            let price = parseFloat($('#modal-item-price').val());
-            let returnQty = parseFloat($('#modal-return-qty').val());
-            let maxQty = parseFloat($('#modal-max-qty').text());
-
-            if (returnQty <= 0 || returnQty > (maxQty + 0.0001) || isNaN(returnQty)) {
-                Swal.fire({ icon: 'warning', title: 'كمية غير صحيحة', text: `أقصى كمية متاحة للإرجاع هي (${maxQty})`, confirmButtonColor: '#dc3545' });
-                return;
-            }
-
-            let originalRow = $('.original-item').filter(function() {
-                return String($(this).attr('data-id')) === String(id);
-            });
-            let currentReturned = parseFloat(originalRow.find('.returned-qty').text()) || 0;
-            const updatedReturned = Number((currentReturned + returnQty).toFixed(3));
-            const currentReturnQty = Number(((parseFloat(originalRow.attr('data-current-qty')) || 0) + returnQty).toFixed(3));
-
-            originalRow.find('.returned-qty').text(updatedReturned);
-            originalRow.attr('data-current-qty', currentReturnQty);
-
-            if (updatedReturned >= (parseFloat(originalRow.attr('data-max-qty')) + (parseFloat(originalRow.attr('data-base-returned')) || 0))) {
-                originalRow.css('opacity', '0.5');
-            }
-
-            addReturnedItemRow(id, name, price, returnQty);
-            $('#returnQtyModal').modal('hide');
-            calculateTotals();
-        }
-
-        function addReturnedItemRow(id, name, price, quantity) {
-            let existingReturnRow = $('#returnedTable tr').filter(function() {
-                return String($(this).attr('data-return-id')) === String(id);
-            });
-            if (existingReturnRow.length) {
-                let updatedQuantity = Number(((parseFloat(existingReturnRow.find('.r-qty').text()) || 0) + quantity).toFixed(3));
-                existingReturnRow.find('.r-qty').text(updatedQuantity);
-                existingReturnRow.find('.r-total').text((updatedQuantity * price).toFixed(2));
-                return;
-            }
-
-            const row = $('<tr>').addClass('returned-item').attr('data-return-id', id);
-            row.append($('<td>').text(name));
-            row.append($('<td>').addClass('en-digit').text(price.toFixed(2)));
-            row.append($('<td>').addClass('en-digit r-qty').text(quantity));
-            row.append($('<td>').addClass('en-digit fw-bold text-danger r-total').text((quantity * price).toFixed(2)));
-            $('#returnedTable tbody').append(row);
-        }
-
-        function calculateTotals() {
-            let totalReturn = 0;
-            $('.r-total').each(function() {
-                totalReturn += parseFloat($(this).text()) || 0;
-            });
-
-            $('#total-return-value').text(totalReturn.toFixed(2) + ' ج.م');
-            $('#total-after-return').text(Math.max(0, originalTotal - totalReturn).toFixed(2) + ' ج.م');
-        }
-
-        // 2. حفظ المرتجع في قاعدة البيانات الحقيقية
-        $('#btn-save-return').on('click', async function() {
-            if (!invoice) return;
-
-            const returnedRows = $('#returnedTable tbody tr').map(function() {
-                const row = $(this);
-                return {
-                    id: String(row.attr('data-return-id')),
-                    quantity: Number(row.find('.r-qty').text()),
-                    total: Number(row.find('.r-total').text())
-                };
-            }).get();
-
-            if (!returnedRows.length) {
-                Swal.fire({ icon: 'warning', title: 'تنبيه', text: 'يرجى اختيار صنف واحد على الأقل لإرجاعه (اضغط مرتين على الصنف من الجدول العلوي).', confirmButtonColor: '#119744' });
-                return;
-            }
-
+        // الحفظ في قاعدة البيانات
+        $('rtSave').onclick = async () => {
+            const frac = lines.findIndex(l => l.whole && l.qty > 0 && !Number.isInteger(l.qty)); // بالقطعة: الكسر بيفضل مكتوب لحد هنا (كان بيتشال ويتلزق الرقم اللي بعده)
+            if (frac >= 0) { await Swal.fire({ icon: 'warning', title: 'راجع الكمية', text: `${lines[frac].name} بالقطعة: الكمية المرتجعة لازم عدد صحيح.`, confirmButtonText: 'تمام' }); return focusQty(frac); }
+            const items = lines.filter(l => l.qty > 0).map(l => ({ id: l.id, quantity: l.qty }));
+            if (!invoice || saving || !items.length) return invoice && !items.length && toast('اختار صنف واحد على الأقل', 'warning');
+            saving = true; $('rtSave').disabled = true;
             try {
-                $('#btn-save-return').prop('disabled', true);
-                const out = await nsFetchWithApproval('/api/returns/partial/save', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        invoiceNumber: invoice.number,
-                        returnId: editingTransaction ? editingTransaction.id : 'new',
-                        items: returnedRows
-                    })
-                }, `مرتجع على الفاتورة #${invoice.number}`);
-
-                invoice = out.invoice;
-                await afterReturnSaved(out.returnId, Boolean(editingTransaction));
-            } catch (error) {
-                console.error('تعذر حفظ المرتجع الجزئي:', error);
-                Swal.fire({ icon: 'error', title: 'خطأ في الحفظ', text: error.message, confirmButtonColor: '#dc3545' });
-            } finally {
-                $('#btn-save-return').prop('disabled', false);
-            }
-        });
+                const out = await nsFetchWithApproval('/api/returns/partial/save', { method: 'POST', body: JSON.stringify({ invoiceNumber: invoice.number, returnId: editing ? editing.id : 'new', items }) }, `مرتجع على الفاتورة #${invoice.number}`);
+                invoice = out.invoice; saving = false; lines.forEach(l => l.qty = 0); // اتحفظ: مفيش حاجة تضيع
+                await afterReturnSaved(out.returnId, Boolean(editing));
+            } catch (e) {
+                Swal.fire({ icon: 'error', title: 'المرتجع ما اتحفظش', text: e.message === 'Failed to fetch' ? 'مفيش اتصال بالجهاز الرئيسي، حاول تاني.' : e.message, confirmButtonColor: '#119744', confirmButtonText: 'تمام' });
+            } finally { saving = false; totals(); }
+        };
 
         // أسئلة ما بعد الحفظ: حفظ فقط أو طباعة ← إيصال المرتجع؟ ← الفاتورة المحدثة؟ ← الرجوع لمكانك
         const ask = (title, text, yes, no, icon = 'question') => Swal.fire({
@@ -501,7 +346,7 @@
                 items: trx.items.map(it => ({ name: it.name, unit: unitOf(it.quantity), price: it.price, quantity: it.quantity, total: it.total })),
                 subtotal: trx.total, total: trx.total, totalLabel: 'إجمالي المرتجع',
                 paid: null, due: 0, extraRows
-            }, { titleText: 'إيصال مرتجع', headerText: `عن فاتورة رقم ${invoice.number}`, showBarcode: true });
+            }, { titleText: 'إيصال مرتجع', headerText: `عن فاتورة رقم ${invoice.number}`, compact: true });
         }
 
         function printUpdatedInvoice() {
@@ -525,33 +370,15 @@
 
         // لو الشاشة اتفتحت من صفحة تانية نرجع لها، ولو اتفتحت مباشرة نفضل فيها بالفاتورة المحدثة
         function leaveOrStay() {
-            if (document.referrer && new URL(document.referrer).origin === location.origin && !document.referrer.includes('/returns/partial')) {
-                returnToPreviousPage();
-            } else {
-                initializeReturnScreen();
-            }
+            if (document.referrer && new URL(document.referrer).origin === location.origin && !document.referrer.includes('/returns/partial')) history.back();
+            else { history.replaceState(null, '', `?invoice=${encodeURIComponent(invoice.number)}`); editing ? location.reload() : init(); }
         }
-
-        $('#btn-print-updated').on('click', () => invoice && printReceipt(printUpdatedInvoice));
-
-        function returnToPreviousPage() {
-            if (window.history.length > 1 && document.referrer) {
-                window.history.back();
-            } else {
-                window.location.href = '/orders/archive';
-            }
-        }
-
-        $('#close-partial-return').on('click', returnToPreviousPage);
-
-        document.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && !$('#returnQtyModal').hasClass('show') && !Swal.isVisible()) {
-                returnToPreviousPage();
-            }
-        });
-
-        loadInvoiceFromDatabase();
-    });
+        $('rtPrint').onclick = () => invoice && printReceipt(printUpdatedInvoice);
+        // الخروج (Esc / زرار الخروج / X) من nextstore-nav: بيسأل بس لو فيه كميات متحددة ولسه ما اتحفظتش
+        window.nsDirty = () => lines.some(l => l.qty > 0) && !saving && !(editing && lines.every(l => l.qty === r3((editing.items.find(i => String(i.id) === l.id) || {}).quantity || 0)));
+        window.nsExitText = 'المرتجع لسه ما اتحفظش. هل تريد الخروج؟';
+        load().then(() => $('rtSearch').focus());
+    })();
     </script>
     <script src="/js/nextstore-approval.js"></script>
     @include('partials.receipt-kit')

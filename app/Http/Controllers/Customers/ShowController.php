@@ -219,6 +219,10 @@ class ShowController extends Controller
             'refunds' => $formattedRefunds,
             'settlements' => $formattedSettlements,
             'notes' => $notes,
+            // كشف حساب حقيقي: كل حركة بتاريخها ورصيد بعدها (نفس معادلة رصيد العميل، فآخر سطر = الرصيد)
+            'ledger' => (function () use ($customer) { $s = \App\Support\PartyLink::statement((object) ['id' => 0, 'customer_id' => $customer->id, 'supplier_id' => 0]);
+                return ['opening' => $s['opening'], 'rows' => $s['rows'], 'balance' => $s['net']]; })(),
+            'partyLink' => \App\Support\PartyLink::enabled() && \App\Support\PartyLink::forCustomer($customer->id),
         ]);
     }
 
@@ -441,10 +445,7 @@ class ShowController extends Controller
 
             $editingTx = null;
             if (!empty($data['editingId'])) {
-                $editingTx = CustomerTransaction::where('ref_no', $data['editingId'])
-                    ->orWhere('id', preg_replace('/\D/', '', $data['editingId']))
-                    ->lockForUpdate()
-                    ->first();
+                $editingTx = $this->voucherByRef($data['editingId']);
             }
 
             $oldCustomerId = $editingTx ? $editingTx->customer_id : null;
@@ -511,14 +512,18 @@ class ShowController extends Controller
         });
     }
 
+    /** السند برقمه بالظبط؛ الـ id بس لو المبعوت رقم لوحده أو VCH-(1000+id) للسندات القديمة من غير رقم (كان "QBD-12" بيمسك سند تاني الـ id بتاعه 12) */
+    private function voucherByRef(string $ref): ?CustomerTransaction
+    {
+        return CustomerTransaction::where('ref_no', $ref)->lockForUpdate()->first() ?? (preg_match('/^(?:VCH-)?(\d+)$/', $ref, $m) ? CustomerTransaction::lockForUpdate()->find((int) $m[1] - (str_starts_with($ref, 'VCH-') ? 1000 : 0)) : null);
+    }
+
     // 10. حذف سند قبض وإعادة المبلغ تلقائياً إلى رصيد مديونية العميل
     public function deletePaymentVoucher($id)
     {
         return DB::transaction(function () use ($id) {
-            $tx = CustomerTransaction::where('ref_no', $id)
-                ->orWhere('id', preg_replace('/\D/', '', (string) $id))
-                ->lockForUpdate()
-                ->firstOrFail();
+            $tx = $this->voucherByRef((string) $id);
+            abort_unless($tx, 404, 'السند ده مش موجود.');
 
             $customerId = $tx->customer_id;
             $tx->update(['is_synced' => false]);

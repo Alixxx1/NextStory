@@ -197,7 +197,37 @@
         }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <style>
+        /* نفس هوية فاتورة المشتريات (Clean Flat ERP) من غير البرتقالي */
+        body.ns-erp { padding: 10px 12px; font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; }
+        .return-wrapper { gap: 10px; }
+        .top-basics-bar { border-bottom: 1px solid var(--border-color); box-shadow: none; padding: 8px 14px; }
+        .info-item { background: #f8fafc; border-color: #e2e8f0; }
+        .supplier-selector { background: #f8fafc; border: 1px solid #cbd5e1; }
+        .supplier-selector:hover { background: #f1f5f9; }
+        .supplier-selector.is-selected { background: #ecfdf3; border: 1px solid #86d6a5; }
+        .supplier-name, .supplier-selector.is-selected .supplier-name { color: #17283d; }
+        #supplier-icon, .fa-rotate-left.text-warning, .modal-header .text-warning { color: #64748b !important; }
+        #supplier-action-btn, #btn-reset-return { background: #fff; border: 1px solid #cbd5e1; color: #1e293b; }
+        .search-box { border-bottom: 1px solid #e2e8f0; background: #fff; }
+        .search-box input { height: 44px; font-size: 16px; border: 1px solid #cbd5e1; }
+        .search-box input:focus { border-color: #119744; box-shadow: 0 0 0 3px rgba(17, 151, 68, .12); }
+        .supplier-item-result:hover > *, .supplier-item-result.active > * { background: #dcfce7 !important; color: #0f172a; }
+        .return-table th { background: #e9edf2; color: #334155; border-left: 0; border-bottom: 1px solid #cbd5e1; padding: 9px; }
+        .return-table td { padding: 7px 9px; border-left: 0; }
+        .return-table tbody tr:hover > * { background: #f0faf4; }
+        .return-table tbody tr.active-row > * { background: #dcfce7 !important; color: #0f172a; box-shadow: inset 0 1px #86d6a5, inset 0 -1px #86d6a5; }
+        .summary-group { background: #fff; border-color: #e2e8f0; }
+        .total-display-box { color: #fff; } .total-display-box h2 { font-family: Arial, sans-serif; }
+        .action-btn.shadow { box-shadow: none !important; }
+        .detail-total { color: #0f172a; background: #f8fafc; }
+        #btn-confirm-return-item { background: #119744; border-color: #119744; color: #fff; }
+        .modal-header.bg-dark { background: #17283d !important; }
+    </style>
+    <link href="/vendor/fonts/fonts.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
+
 <body class="ns-erp">
 
 <div class="return-wrapper">
@@ -318,8 +348,7 @@
                 <div id="cash-safe-wrapper" class="d-none mt-2">
                     <label class="small fw-bold text-muted mb-1">توريد النقدية المستردة إلى:</label>
                     <select class="form-select form-select-sm fw-bold" id="safe-select">
-                        <option value="main_safe">الخزينة الرئيسية</option>
-                        <option value="cashier_drawer">درج الكاشير</option>
+                        @foreach ($places as $p)<option value="{{ $p['value'] }}">{{ $p['label'] }}</option>@endforeach
                     </select>
                 </div>
             </div>
@@ -512,6 +541,9 @@ $(document).ready(function() {
         return $('<div>').text(toEnglishDigits(value)).html();
     }
 
+    const fmtQty = v => String(Number(Number(v).toFixed(3)));
+    const numOf = sel => { const v = toEnglishDigits($(sel).val()).replace(/،/g, '.').replace(/\s/g, '').trim(); return v === '' ? NaN : (window.NSNum && /,/.test(v) ? NSNum.parse(v) : Number(v)); };
+
     $(document).on('input', '.numeric-input, #return-item-search, #supplier-modal-search', function() {
         let eng = toEnglishDigits(this.value);
         if (this.value !== eng) {
@@ -696,7 +728,7 @@ $(document).ready(function() {
                 </td>
                 <td class="en-digit">${escapeHtml(item.barcode)}</td>
                 <td><span class="badge bg-secondary">${escapeHtml(item.unit)}</span></td>
-                <td class="en-digit text-primary">${Number(item.remainingQty).toFixed(item.quantityType === 'weight' ? 3 : 0)} / ${Number(item.purchasedQty).toFixed(item.quantityType === 'weight' ? 3 : 0)} ${escapeHtml(item.unit)}</td>
+                <td class="en-digit text-primary">${fmtQty(item.remainingQty)} / ${fmtQty(item.purchasedQty)} ${escapeHtml(item.unit)}</td>
                 <td class="en-digit text-success">${escapeHtml(item.purchaseInvoiceCode)}</td>
                 <td class="en-digit fw-bold text-danger">${Number(item.lastCost).toFixed(2)} ج.م</td>
             </tr>
@@ -775,7 +807,7 @@ $(document).ready(function() {
     // 3. مودال تحديد كمية وسعر المرتجع
     // ==========================================================
     function getModalBaseQuantity() {
-        let raw = Number($('#modal-return-qty').val());
+        let raw = numOf('#modal-return-qty');
         if (activeProductForModal && activeProductForModal.quantityType === 'weight' && $('#modal-weight-unit').val() === 'g') {
             return raw / 1000;
         }
@@ -784,25 +816,25 @@ $(document).ready(function() {
 
     function updateModalTotalFromQtyAndCost() {
         let qty = getModalBaseQuantity();
-        let cost = Number($('#modal-return-cost').val());
+        let cost = numOf('#modal-return-cost');
         let total = (Number.isFinite(qty) && qty > 0 && Number.isFinite(cost) && cost >= 0) ? (qty * cost) : 0;
         $('#modal-return-total').val(total.toFixed(2));
     }
 
     $('#modal-return-total').on('input', function() {
         let qty = getModalBaseQuantity();
-        let total = Number($(this).val());
+        let total = numOf(this);
         if (Number.isFinite(qty) && qty > 0 && Number.isFinite(total) && total >= 0) {
-            $('#modal-return-cost').val((total / qty).toFixed(2));
+            $('#modal-return-cost').val(Number((total / qty).toFixed(4)));
         }
     });
 
     $('#modal-return-qty, #modal-return-cost').on('input', updateModalTotalFromQtyAndCost);
 
     $('#modal-weight-unit').on('change', function() {
-        let qty = Number($('#modal-return-qty').val()) || 0;
+        let qty = numOf('#modal-return-qty') || 0;
         let converted = $(this).val() === 'g' ? qty * 1000 : qty / 1000;
-        $('#modal-return-qty').val(converted || '');
+        $('#modal-return-qty').val(converted ? fmtQty(converted) : '');
         updateModalTotalFromQtyAndCost();
     });
 
@@ -813,6 +845,7 @@ $(document).ready(function() {
 
         let isWeight = product.quantityType === 'weight';
         let maxQty = getRemainingReturnableQuantity(product, rowToEdit);
+        if (!rowToEdit && maxQty <= 0) { $('#supplier-items-dropdown').hide(); return Swal.fire({ icon: 'info', title: 'الصنف ده اتحط كله في المرتجع', text: 'كل الكمية المتاحة من الفاتورة دي موجودة تحت. اضغط على سطره لو عايز تعدّلها.', timer: 2600, showConfirmButton: false }); }
         let qty = rowToEdit ? Number(rowToEdit.attr('data-qty')) : Math.min(1, maxQty);
         let cost = rowToEdit ? Number(rowToEdit.attr('data-cost')) : Number(product.lastCost);
         let reason = rowToEdit ? rowToEdit.attr('data-reason') : 'توالف مصنع / نقل';
@@ -823,7 +856,7 @@ $(document).ready(function() {
         $('#modal-product-category').text(product.category);
         $('#modal-product-barcode').text(product.barcode);
         $('#modal-product-stock').text(product.purchaseInvoiceCode);
-        $('#modal-product-purchased').text(`${maxQty.toFixed(isWeight ? 3 : 0)} من ${Number(product.purchasedQty).toFixed(isWeight ? 3 : 0)} ${product.unit}`);
+        $('#modal-product-purchased').text(`${fmtQty(maxQty)} من ${fmtQty(product.purchasedQty)} ${product.unit}`);
 
         $('#modal-weight-unit').toggleClass('d-none', !isWeight).val('kg');
         $('#modal-return-qty').val(qty);
@@ -838,7 +871,8 @@ $(document).ready(function() {
 
         $('#modal-qty-steps').html(steps.map(s =>
             `<button type="button" class="btn btn-outline-secondary btn-sm fw-bold qty-step-btn en-digit" data-step="${s.v}">${s.l}</button>`
-        ).join(''));
+        ).join('') + `<button type="button" class="btn btn-outline-primary btn-sm fw-bold" id="btn-return-all">الكل (<span class="en-digit">${fmtQty(maxQty)}</span>)</button>`);
+        $('#btn-return-all').on('click', () => { $('#modal-weight-unit').val('kg'); $('#modal-return-qty').val(fmtQty(maxQty)).trigger('input').trigger('focus'); });
 
         $('#btn-confirm-return-item').html(rowToEdit
             ? '<i class="fas fa-check me-1"></i> حفظ التعديل (Enter)'
@@ -847,15 +881,15 @@ $(document).ready(function() {
 
         updateModalTotalFromQtyAndCost();
         $('#supplier-items-dropdown').hide();
+        $('#returnItemModal').one('shown.bs.modal', () => $('#modal-return-qty').trigger('focus').trigger('select')); // بعد الظهور مش بتوقيت
         itemModal.show();
-        setTimeout(() => $('#modal-return-qty').trigger('focus').trigger('select'), 250);
     }
 
     $(document).on('click', '.qty-step-btn', function() {
         let step = Number($(this).attr('data-step')) || 0;
         if ($('#modal-weight-unit').val() === 'g') step *= 1000;
-        let current = Number($('#modal-return-qty').val()) || 0;
-        $('#modal-return-qty').val(current + step).trigger('input');
+        let current = numOf('#modal-return-qty') || 0;
+        $('#modal-return-qty').val(fmtQty(current + step)).trigger('input');
     });
 
     $('#returnItemModal').on('keydown', function(e) {
@@ -867,20 +901,18 @@ $(document).ready(function() {
 
     $('#btn-confirm-return-item').on('click', function() {
         if (!activeProductForModal) return;
-        let isWeight = activeProductForModal.quantityType === 'weight';
-        let qty = getModalBaseQuantity();
-        let cost = Number($('#modal-return-cost').val());
+        let qty = Number(getModalBaseQuantity().toFixed(3));
+        let cost = numOf('#modal-return-cost');
+        const badQty = text => Swal.fire({ icon: 'warning', title: 'راجع الكمية', text, confirmButtonText: 'تمام', didClose: () => $('#modal-return-qty').trigger('focus').trigger('select') });
         let reason = $('#modal-return-reason').val();
         let notes = $('#modal-return-notes').val().trim();
 
-        if (!Number.isFinite(qty) || qty <= 0 || (!isWeight && !Number.isInteger(qty))) {
-            Swal.fire('كمية غير صحيحة', 'أدخل كمية صحيحة أكبر من صفر.', 'warning');
-            return;
-        }
+        if (!Number.isFinite(qty)) return badQty('اكتب الكمية بالأرقام، مثال: 5 أو 1.5');
+        if (qty <= 0) return badQty('الكمية لازم تكون أكبر من صفر.');
+        if (activeProductForModal.quantityType === 'piece' && !Number.isInteger(qty)) return badQty(`الصنف ده بالـ${activeProductForModal.unit}، فالكمية لازم عدد من غير كسور.`);
         const maxQty = getRemainingReturnableQuantity(activeProductForModal, editingReturnRow);
         if (qty > (maxQty + 0.0001)) {
-            Swal.fire('تجاوز كمية الفاتورة', `الكمية المتاحة لإرجاعها من الفاتورة الأصلية هي ${maxQty}.`, 'warning');
-            return;
+            return badQty(`المتاح ترجّعه من الفاتورة دي ${fmtQty(maxQty)} ${activeProductForModal.unit} بس.`);
         }
         if (!Number.isFinite(cost) || cost < 0) {
             Swal.fire('سعر غير صحيح', 'أدخل سعر وحدة صحيحاً.', 'warning');
@@ -902,10 +934,9 @@ $(document).ready(function() {
             }).first();
 
             if ($existing.length) {
-                let combinedQty = Number($existing.attr('data-qty')) + qty;
+                let combinedQty = Number((Number($existing.attr('data-qty')) + qty).toFixed(3));
                 if (combinedQty > (maxQty + Number($existing.attr('data-qty')) + 0.0001)) {
-                    Swal.fire('تجاوز كمية الفاتورة', 'إجمالي الكمية المرتجعة يتخطى الكمية المتاحة من فاتورة الشراء.', 'warning');
-                    return;
+                    return badQty('إجمالي الكمية المرتجعة أكبر من المتاح في فاتورة الشراء.');
                 }
                 let idx = $existing.index() + 1;
                 let updated = buildReturnTableRow(activeProductForModal, combinedQty, cost, reason, notes, idx);
@@ -940,7 +971,6 @@ $(document).ready(function() {
 
     function buildReturnTableRow(product, qty, cost, reason, notes, rowNumber) {
         let total = qty * cost;
-        let isWeight = product.quantityType === 'weight';
         return $(`
             <tr class="return-row" tabindex="0"
                 data-id="${escapeHtml(product.id)}"
@@ -963,7 +993,7 @@ $(document).ready(function() {
                 </td>
                 <td><span class="badge readonly-badge en-digit">${escapeHtml(product.barcode)}</span></td>
                 <td><span class="badge bg-secondary">${escapeHtml(product.unit)}</span></td>
-                <td class="en-digit text-primary">${qty.toFixed(isWeight ? 3 : 0)}</td>
+                <td class="en-digit text-primary">${fmtQty(qty)}</td>
                 <td class="en-digit">${cost.toFixed(2)}</td>
                 <td class="en-digit text-danger fw-bold row-total-cell">${total.toFixed(2)}</td>
                 <td><span class="badge bg-warning text-dark">${escapeHtml(reason)}</span></td>
@@ -1150,7 +1180,7 @@ $(document).ready(function() {
                     supplierId: String(selectedSupplier.id),
                     supplier: selectedSupplier.name,
                     settlementType: $('#settle-cash').is(':checked') ? 'cash' : 'credit',
-                    safe: $('#safe-select').val() || 'main_safe',
+                    safe: $('#safe-select').val() || 'drawer',
                     notes: $('#general-return-notes').val().trim(),
                     items: items
                 })
@@ -1189,6 +1219,13 @@ $(document).ready(function() {
             $('#btn-save-supplier-return').prop('disabled', false);
         }
     });
+
+    // جاي من سجل المشتريات (زرار مرتجع): المورد متحدد والبحث برقم الفاتورة
+    const pre = new URLSearchParams(location.search);
+    if (pre.get('supplier')) {
+        attemptSelectSupplier(pre.get('supplier'));
+        setTimeout(() => $('#return-item-search').val(pre.get('invoice') || '').trigger('focus'), 300);
+    }
 
     $('#btn-reset-return').on('click', function() {
         clearReturnTable();

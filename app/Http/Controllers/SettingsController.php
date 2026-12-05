@@ -28,6 +28,11 @@ class SettingsController extends Controller
         'receipt_final_line' => 200,
         'whatsapp_store_name' => 160,
         'whatsapp_wallet_number' => 40,
+        'whatsapp_wallet_name' => 60,
+        'whatsapp_instapay_number' => 40,
+        'whatsapp_instapay_name' => 60,
+        'whatsapp_template' => 4000,
+        'whatsapp_group_link' => 300,
         'printer_primary' => 160,
         'printer_backup' => 160,
         'com_port' => 20,
@@ -38,6 +43,12 @@ class SettingsController extends Controller
         'whatsapp_owner_alert',
         'print_silent',
         'printer_backup_auto',
+        'app_cut',
+        'print_roll_page',
+        'sale_credit_default',
+        'customer_prices_enabled',
+        'party_link_enabled',
+        'drawer_with_print',
         'save_print_images',
         'print_bold',
         'bold_shop',
@@ -64,6 +75,7 @@ class SettingsController extends Controller
         'print_delay_after' => [0, 30000],
         'print_font_size' => [6, 48],
         'font_size_shop' => [6, 48],
+        'logo_size_mm' => [10, 72],
         'font_size_order' => [6, 48],
         'font_size_address' => [6, 48],
         'font_size_details' => [6, 48],
@@ -82,7 +94,6 @@ class SettingsController extends Controller
 
         return view('settings.index', [
             'settings' => SystemSettings::all(),
-            'persistedSettings' => \Illuminate\Support\Facades\DB::table('system_settings')->pluck('setting_key')->all(),
             'lanAddress' => $this->localIpv4($request),
         ]);
     }
@@ -101,7 +112,7 @@ class SettingsController extends Controller
             array_keys(self::STRING_SETTINGS),
             array_keys(self::INTEGER_SETTINGS),
             self::BOOLEAN_SETTINGS,
-            ['banner_mode', 'invoice_rounding', 'cart_delete_mode', 'receipt_paper', 'print_font_family', 'table_borders', 'qr_mode', 'print_templates', 'page_print_templates']
+            ['banner_mode', 'invoice_rounding', 'cart_delete_mode', 'whatsapp_send_on', 'whatsapp_mode', 'whatsapp_pay_pref', 'receipt_paper', 'print_font_family', 'table_borders', 'qr_mode', 'print_templates', 'page_print_templates']
         );
         $unknown = array_diff(array_keys($settings), $allowed);
         if ($unknown) {
@@ -124,10 +135,13 @@ class SettingsController extends Controller
         $rules['settings.banner_mode'] = ['sometimes', Rule::in(['repeat-x', 'cover'])];
         $rules['settings.invoice_rounding'] = ['sometimes', Rule::in(['none', '0.5', '1'])];
         $rules['settings.cart_delete_mode'] = ['sometimes', Rule::in(['manager', 'log'])];
+        $rules['settings.whatsapp_send_on'] = ['sometimes', Rule::in(['save', 'run'])];
+        $rules['settings.whatsapp_mode'] = ['sometimes', Rule::in(['auto', 'app'])];
+        $rules['settings.whatsapp_pay_pref'] = ['sometimes', Rule::in(['instapay', 'wallet', 'none'])];
         $rules['settings.receipt_paper'] = ['sometimes', Rule::in(['80mm', '58mm', 'a5', 'a4'])];
         $rules['settings.print_font_family'] = ['sometimes', Rule::in(['Arial', 'Cairo', 'Tahoma', 'Segoe UI', 'IBM Plex Sans Arabic'])];
         $rules['settings.table_borders'] = ['sometimes', Rule::in(['full', 'none', 'horizontal'])];
-        $rules['settings.qr_mode'] = ['sometimes', Rule::in(['both', 'link', 'pay'])];
+        $rules['settings.qr_mode'] = ['sometimes', Rule::in(['both', 'link', 'pay', 'none'])];
         $rules['settings.print_templates'] = ['sometimes'];
         $rules['settings.page_print_templates'] = ['sometimes'];
 
@@ -174,7 +188,7 @@ class SettingsController extends Controller
             $pathsToDelete[] = $oldPath;
         }
 
-        SystemSettings::putMany($validatedSettings);
+        SystemSettings::putForDevice($validatedSettings);
         foreach ($pathsToDelete as $path) {
             $this->deleteStoredImage($path);
         }

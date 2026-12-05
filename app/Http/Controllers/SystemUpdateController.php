@@ -30,6 +30,61 @@ class SystemUpdateController extends Controller
         return response()->json(['ok' => true] + self::currentVersion() + ['backups' => $this->backupList()]);
     }
 
+    /** نتيجة آخر سؤال لسيرفر المالك (ملف عشان عملية الخلفية والسيرفر يشوفوا نفس الحاجة أياً كان نوع الكاش) */
+    private static function latestFile(): string
+    {
+        return storage_path('app/update-latest.json');
+    }
+
+    /** بيسأل سيرفر المالك ويكتب النتيجة (من ns:tick --update في الخلفية): السيرفر ورا Cloudflare بياخد 2-4 ثواني */
+    public static function fetchLatest(): void
+    {
+        try {
+            $latest = Http::connectTimeout(6)->timeout(12)->acceptJson()->get(rtrim((string) config('license.server'), '/') . '/api/releases/latest')->throw()->json();
+        } catch (\Throwable $e) {
+            $latest = null;
+        }
+        @file_put_contents(self::latestFile(), json_encode(['at' => time(), 'latest' => is_array($latest) ? $latest : null]), LOCK_EX);
+    }
+
+    /**
+     * آخر إصدار منشور، والمقارنة بنسخة الجهاز اللي بيسأل. الرد على طول من آخر نتيجة، والسؤال الجديد في الخلفية:
+     * سيرفر PHP بيخدم طلب واحد في المرة، فالسؤال جوه الطلب كان بيوقّف البرنامج كله 3-4 ثواني مع كل فتحة للإعدادات.
+     * بيتسأل تاني لو fresh أو مفيش نتيجة أو آخر مرة فشلت أو عدّت ساعة؛ والرد فيه pending والصفحة بتسأل تاني بعد شوية.
+     */
+    public function check(Request $request): JsonResponse
+    {
+        $read = fn () => json_decode((string) @file_get_contents(self::latestFile()), true);
+        $d = $read();
+        $stale = !is_array($d) || !is_array($d['latest'] ?? null) || time() - (int) ($d['at'] ?? 0) > ($request->boolean('fresh') ? 20 : 3600);
+        $pending = false;
+        if ($stale) {
+            if (app()->runningUnitTests()) { self::fetchLatest(); $d = $read(); }
+            else {
+                $run = storage_path('app/update-check.run'); // عملية واحدة كل 20 ثانية بالكتير
+                if (!is_file($run) || time() - filemtime($run) > 20) { @touch($run); \App\Http\Middleware\EnsureLicense::spawnUpdateCheck(); }
+                $pending = true;
+            }
+        }
+        $latest = is_array($d) ? ($d['latest'] ?? null) : null;
+        $current = (string) ($request->query('device') ?: self::currentVersion()['version']);
+        $ok = is_array($latest) && !empty($latest['version']) && preg_match('/^\d+(\.\d+){1,3}$/', (string) $latest['version']);
+        $msg = $ok ? null : (is_array($latest) ? 'مفيش نسخة جديدة منشورة لسه.' : 'تعذر الوصول لسيرفر التحديثات (اتأكد من الإنترنت).');
+        return response()->json(['ok' => (bool) $ok, 'reachable' => is_array($d) ? is_array($latest) : null, 'pending' => $pending, 'checkedAt' => is_array($d) ? (int) ($d['at'] ?? 0) : null, 'current' => $current, 'latest' => $ok ? $latest : null,
+            'newer' => $ok && version_compare($latest['version'], $current, '>'), 'message' => $msg]);
+    }
+
+    /** نسخة احتياطية على الجهاز قبل تثبيت نسخة جديدة */
+    public function preBackup(): JsonResponse
+    {
+        try {
+            return response()->json(['ok' => true, 'file' => app(AdminAuthController::class)->makeLocalBackup()]);
+        } catch (\Throwable $e) {
+            Log::error('pre-update backup failed', ['e' => $e->getMessage()]);
+            return response()->json(['ok' => false, 'message' => 'تعذر أخذ نسخة احتياطية، التحديث اتلغى.'], 500);
+        }
+    }
+
     public function upload(Request $request): JsonResponse
     {
         $request->validate(['update_file' => 'required|file|mimes:zip|max:512000']);

@@ -128,9 +128,12 @@ class PosInvoiceIdempotencyTest extends TestCase
         $this->cashier()->postJson('/api/pos/invoices/store', $this->validInvoicePayload())->assertOk();
         DB::table('safes')->update(['opening_balance' => 50, 'balance' => 75]);
 
-        $this->withSession([
-            'pos_user' => ['id' => 3, 'role' => 'system_admin', 'full_name' => 'مدير النظام', 'permissions' => ['*']],
-        ])->postJson('/admin/system/factory-reset')
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $admin = ['pos_user' => ['id' => 3, 'role' => 'system_admin', 'full_name' => 'مدير النظام', 'permissions' => ['*']]];
+        $this->withSession($admin)->postJson('/admin/system/factory-reset')->assertStatus(422); // من غير باسورد
+        $this->withSession($admin)->postJson('/admin/system/factory-reset', ['password' => '123', 'password2' => '1234'])->assertStatus(422)->assertJsonPath('message', 'الباسوردين مش زي بعض');
+        $this->withSession($admin)->postJson('/admin/system/factory-reset', ['password' => 'x', 'password2' => 'x'])->assertStatus(422)->assertJsonPath('message', 'باسورد المدير غلط');
+        $this->withSession($admin)->postJson('/admin/system/factory-reset', ['password' => '123', 'password2' => '123'])
             ->assertOk()
             ->assertJsonPath('ok', true);
 
@@ -153,6 +156,13 @@ class PosInvoiceIdempotencyTest extends TestCase
         $this->assertDatabaseCount('pos_shifts', 1);
         $this->assertDatabaseHas('user_activity_logs', ['operation_type' => 'تصفير النظام', 'status' => 'نجحت']);
         $this->assertSame([], DB::select('PRAGMA foreign_key_check'));
+
+        // مسح كامل: الأصناف والعملاء والموردين بيتمسحوا والمستخدمين بيفضلوا
+        $this->withSession($admin)->postJson('/admin/system/factory-reset', ['password' => '123', 'password2' => '123', 'mode' => 'full'])->assertOk();
+        $this->assertDatabaseCount('items', 0);
+        $this->assertDatabaseCount('customers', 0);
+        $this->assertDatabaseMissing('suppliers', ['id' => $supplierId]);
+        $this->assertTrue(DB::table('pos_users')->exists());
     }
 
     public function test_backup_and_zero_reset_endpoints_require_admin_access(): void

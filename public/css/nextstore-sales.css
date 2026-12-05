@@ -1,0 +1,75 @@
+/* NextStore - شاشة البيع بالهوية الجديدة (body.pos-page): خط واحد بأرقامه، أوزان 400–600، من غير ظلال ولا تدرجات، زوايا 4/6، أيقونات أقل */
+body.pos-page { --ink: #16202c; --ink2: #4a5868; --line: #d5dbe3; --line2: #e6eaef; background: #eef1f4; color: var(--ink); caret-color: #119744; accent-color: #119744; }
+body.pos-page :is(*, *::before, *::after) { text-shadow: none !important; letter-spacing: 0 !important; }
+body.pos-page :is(.en-digit, .numeric-input, .keycap, .grand-total-box, input, td) { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif !important; font-variant-numeric: tabular-nums lining-nums; }
+body.pos-page :is(.en-digit, .numeric-input) { font-weight: 500; }
+body.pos-page :is(b, strong, .fw-bold, h5, h6, .modal-title, .sidebar-header, .brand-logo-text) { font-weight: 600 !important; }
+body.pos-page ::selection { background: #cfe9d9; color: var(--ink); }
+
+/* الهيدر: كحلي مسطح وخط أخضر رفيع */
+body.pos-page .pos-header { background: #17283d; border-bottom: 2px solid #119744; box-shadow: none; }
+body.pos-page .brand-logo-text i { background: none; border: 0; color: #4fd18b; }
+body.pos-page :is(.current-order-number, .order-notes-field, .header-datetime) { background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14); border-radius: 4px; font-weight: 500; }
+body.pos-page .current-order-number strong { color: #4fd18b; font-weight: 600; }
+body.pos-page .pos-header :is(select, .form-select, .btn, button) { border-radius: 4px !important; font-weight: 500 !important; box-shadow: none !important; }
+
+/* البحث والاختصارات */
+body.pos-page :is(.search-bar-box, .search-input, .search-barcode-addon) { border-radius: 4px !important; box-shadow: none !important; }
+body.pos-page .search-input { font-weight: 400 !important; }
+body.pos-page .keycap { background: none; border: 1px solid var(--line); border-bottom-width: 1px; border-radius: 3px; color: var(--ink2); font-weight: 500; font-size: 11px; }
+body.pos-page .search-shortcut-hint { color: var(--ink2); font-weight: 400; }
+body.pos-page .search-results-dropdown { border: 1px solid #94a3b8; border-radius: 0 0 6px 6px; box-shadow: 0 10px 24px rgba(15, 23, 42, .16); }
+body.pos-page .sr-stock { background: none !important; color: var(--ink) !important; font-size: 14px; font-weight: 400; padding: 0; }
+body.pos-page .sr-stock.neg { color: #b42318 !important; }
+body.pos-page .search-results-table td.text-success { color: #0f7a37 !important; font-weight: 600 !important; }
+body.pos-page .search-results-table thead th { background: #f3f5f8; color: var(--ink2); font-weight: 600; border-bottom: 1px solid var(--line); }
+body.pos-page .search-results-table tbody td { font-weight: 400; }
+body.pos-page .search-results-table tbody tr.search-result-item.active > * { background: #e3f3e9 !important; font-weight: 500; }
+
+/* جدول الفاتورة: هيدر فاتح، صفوف عادية، التحديد خط واحد */
+body.pos-page .cart-table th { background: #f3f5f8; color: var(--ink2); font-weight: 600; font-size: 13px; border-bottom: 1px solid var(--line); }
+body.pos-page .cart-table td { font-weight: 400; border-color: var(--line2); }
+body.pos-page .cart-item-row:nth-child(even) { background: #fafbfc; }
+body.pos-page .cart-table .cart-item-row.active-row > td { background: #e3f3e9 !important; font-weight: 500; box-shadow: inset 0 1px #9fd4b3, inset 0 -1px #9fd4b3; }
+body.pos-page :is(.external-item-badge, .badge) { border-radius: 3px; font-weight: 500; }
+body.pos-page .external-item-badge { background: #f1f3f6; color: var(--ink2); border: 1px solid var(--line); }
+
+/* الإجماليات: كارت مسطح، والإجمالي النهائي كحلي بوزن 600 */
+body.pos-page .invoice-totals { border-radius: 6px; box-shadow: none; border-color: var(--line); }
+body.pos-page .invoice-total-row { font-weight: 500; }
+body.pos-page .grand-total-box { border-radius: 4px; font-weight: 600; box-shadow: none; }
+body.pos-page .invoice-totals :is(.form-control, .form-select, .input-group-text) { border-radius: 4px !important; font-weight: 500 !important; }
+body.pos-page .bg-warning-subtle { background: #f3f5f8 !important; }
+body.pos-page .customer-info-bar { background: #f3f8f5; border: 1px solid #c4e3cf; border-radius: 6px; }
+
+/* الأزرار: من غير أيقونات، الدفع أخضر والمرتجع بكلام أحمر */
+body.pos-page :is(.btn-action, .btn-row-action, .btn) { font-weight: 500 !important; border-radius: 4px !important; box-shadow: none !important; }
+body.pos-page .cart-actions .btn i, body.pos-page :is(.btn-external-quick, .btn-new-prod-quick) i { display: none; }
+body.pos-page .cart-actions .btn:not(#btn-checkout):not(.btn-outline-danger) { background: #fff !important; color: var(--ink) !important; border: 1px solid #cbd5e1 !important; }
+body.pos-page .cart-actions .btn:not(#btn-checkout):not(.btn-outline-danger):hover:not(:disabled) { background: #f3f5f8 !important; }
+body.pos-page .cart-actions .btn-outline-danger { background: #fff !important; color: #b42318 !important; border: 1px solid #e4b4ae !important; }
+body.pos-page :is(.btn-external-quick, .btn-new-prod-quick) { background: #fff !important; color: var(--ink) !important; border: 0 !important; border-inline-start: 1px solid #cbd5e1 !important; font-weight: 500 !important; }
+body.pos-page :is(.btn-external-quick, .btn-new-prod-quick):hover { background: #f3f5f8 !important; }
+body.pos-page .search-bar-box { border: 1px solid #119744 !important; }
+body.pos-page .search-barcode-addon { background: #f3f8f5 !important; color: #119744 !important; border: 0 !important; }
+body.pos-page #btn-checkout { font-weight: 600 !important; }
+
+/* المعلقة */
+body.pos-page :is(.suspended-card, .btn-susp-icon) { box-shadow: none; border-radius: 6px; }
+body.pos-page .suspended-card.is-editing { border: 1px solid #119744; background: #f3f8f5; }
+body.pos-page .suspended-timer-pill { background: #f3f5f8; color: var(--ink2); border-color: var(--line); border-radius: 3px; font-weight: 500; }
+body.pos-page .suspended-timer-pill.is-warning { background: #fff7ed; color: #b45309; border-color: #fcd9a8; }
+body.pos-page .suspended-timer-pill.is-danger { background: #fef2f2; color: #b42318; border-color: #f3c0bb; }
+
+/* النوافذ */
+body.pos-page .modal-content { border-radius: 6px; border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(15, 23, 42, .18) !important; }
+body.pos-page .modal-header:is(.bg-dark, .bg-success, .bg-primary) { background: #17283d !important; }
+body.pos-page .modal-title i { display: none; }
+body.pos-page .pay-method-card { font-weight: 500; border-radius: 4px; }
+body.pos-page .pay-method-card i { color: #64748b !important; }
+body.pos-page .pay-method-card.active { box-shadow: none; }
+body.pos-page .pay-method-card.active i { color: #119744 !important; }
+body.pos-page #checkoutModal :is(h1, .fw-bold, .badge) { font-weight: 600 !important; }
+body.pos-page #checkoutModal .modal-footer .btn i { display: none; }
+body.pos-page #btn-save-only { background: #fff !important; color: var(--ink) !important; border: 1px solid #cbd5e1 !important; }
+body.pos-page .modal :is(.form-control, .form-select, .btn) { border-radius: 4px; }

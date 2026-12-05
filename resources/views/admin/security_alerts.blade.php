@@ -26,6 +26,7 @@
         .mini { border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; height: 28px; padding: 0 10px; font-weight: 800; font-size: 12px; cursor: pointer; }
         .mini:hover { background: #f8fafc; }
     </style>
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp rp-page">
     <header class="ns-header">

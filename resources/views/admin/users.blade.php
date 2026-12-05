@@ -373,6 +373,7 @@
         }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp">
 
@@ -835,7 +836,7 @@
                 document.querySelector('input[name="uRoleRadio"][value="user"]').checked = true;
 
                 document.querySelectorAll('.perm-chk').forEach(chk => {
-                    chk.checked = (chk.value === 'pos.sales');
+                    chk.checked = ['pos.sales', 'pos.credit'].includes(chk.value);
                 });
 
                 bootstrap.Tab.getOrCreateInstance(document.getElementById('tab-basic-btn')).show();

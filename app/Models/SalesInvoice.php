@@ -46,6 +46,12 @@ class SalesInvoice extends Model
         return $this->hasMany(SalesInvoiceItem::class, 'sales_invoice_id');
     }
 
+    /** المرتجعات الشغالة بس (من غير المحذوفة) */
+    public function activeReturns()
+    {
+        return $this->hasMany(SalesReturn::class, 'sales_invoice_id');
+    }
+
     public function returnTransactions()
     {
         return $this->hasMany(SalesReturn::class, 'sales_invoice_id')->withTrashed();

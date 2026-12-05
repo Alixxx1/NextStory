@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="/css/nextstore-erp.css">
     <link rel="stylesheet" href="/css/nextstore-reports.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
 <body class="ns-erp rp-page">
 
@@ -39,6 +40,7 @@
     </section>
 
     <section class="rp-kpis" id="kpis"></section>
+    <section class="rp-charts"><div class="rp-chart"><h4>المبيعات بالساعة <small id="chHourNote"></small></h4><div id="chHours"></div></div><div class="rp-chart"><h4>فلوس الوردية راحت فين <small id="chMoneyNote"></small></h4><div id="chMoney"></div></div></section>
 
     <main class="rp-card">
         <nav class="rp-tabs" id="tabs"></nav>
@@ -50,6 +52,8 @@
         </footer>
     </main>
 
+    <script src="/js/nextstore-charts.js"></script>
+    <script src="/js/nextstore-motion.js"></script>
     <script>
     (function () {
         'use strict';
@@ -62,13 +66,14 @@
             <tbody>${rows.map(r => `<tr${r.attr || ''}>${r.map(td).join('')}</tr>`).join('') || `<tr><td colspan="${heads.length}" class="rp-empty">لا توجد حركة</td></tr>`}</tbody>
             ${foot && rows.length > 1 ? `<tfoot><tr>${foot.map(td).join('')}</tr></tfoot>` : ''}</table>`;
 
-        let day = new Date(), tab = 'cashiers', data = null, custody = 0;
+        let day = new Date(), tab = 'cashiers', data = null;
         const user = () => $('userSelect').value;
         const sumOf = (list, k) => list.reduce((a, r) => a + (parseFloat(r[k]) || 0), 0);
+        const mineC = d => (d.cashiers || []).filter(c => user() === 'all' || c.name === user()); // المستخدم المختار بس
 
         // التبويبات: [العنوان، المصدر، الأعمدة، خلايا الصف، صف الإجمالي]
         const TABS = {
-            cashiers: ['حساب الكاشيرات', d => d.cashiers],
+            cashiers: ['حساب الكاشيرات', mineC],
             items: ['الأصناف المباعة', d => d.items, ['الصنف', 'الكمية المباعة', 'مرتجع', 'الصافي', 'القيمة'], r => [r.name, r.qty, r.returned, r.qty - r.returned, r.total], l => ['الإجمالي', sumOf(l, 'qty'), sumOf(l, 'returned'), sumOf(l, 'qty') - sumOf(l, 'returned'), sumOf(l, 'total')]],
             sales: ['الفواتير', d => d.sales, ['رقم الفاتورة', 'الوقت', 'الكاشير', 'العميل', 'الإجمالي', 'المدفوع', 'طريقة الدفع'], r => [{ html: `<span class="en-digit">#${esc(r.orderNo)}</span>${r.cancelled ? ' <b class="rp-red">ملغاة</b>' : ''}` }, r.time, r.by, r.customer, r.total, r.paid, r.method], l => ['الإجمالي', '', '', '', sumOf(l.filter(r => !r.cancelled), 'total'), sumOf(l, 'paid'), '']],
             suspended: ['الفواتير المعلقة', d => d.suspended, ['رقم', 'الوقت', 'الكاشير', 'العميل', 'القيمة'], r => [r.no || '-', r.time, r.by, r.customer, r.total], l => ['الإجمالي', '', '', '', sumOf(l, 'total')]],
@@ -88,15 +93,15 @@
         }
 
         function renderKpis() {
-            const all = data.cashiers || [], list = user() === 'all' ? all : all.filter(c => c.name === user()), s = k => sumOf(list, k);
+            const list = mineC(data), s = k => sumOf(list, k);
             const cards = [
                 ['المبيعات', s('salesTotal'), `${s('salesCount')} فاتورة`],
                 ['المرتجعات', s('returnsTotal'), `${s('returnsCount')} مرتجع`, 'red'],
                 ['صافي المبيعات', s('netSales'), 'بعد المرتجعات'],
                 ['كاش في الدرج', s('cash') + s('custPay'), s('custPay') ? `منها تحصيل عملاء ${num(s('custPay'))}` : 'مبيعات نقدية'],
                 ['بنك / محفظة', s('bank'), 'لا يُسلَّم نقداً'],
-                ['خارج من الدرج', s('returns') + s('cancelled') + s('out'), 'مرتجع نقدي + ملغاة + مصروفات', 'red'],
-                ['المطلوب تسليمه', s('due'), user() === 'all' ? 'كل المستخدمين' : user(), 'due'],
+                ['خارج من الدرج', s('returns') + s('cancelled') + s('out') + s('rider'), 'مرتجع نقدي + ملغاة + مصروفات + عمولة طيارين', 'red'],
+                data.custodyShiftId ? ['المفروض في الدرج', s('expectedDrawer'), `الصافي ${num(s('due'))} + العهدة ${num(s('custody'))}` + (s('handed') ? ` − اتسلّم ${num(s('handed'))}` : ''), 'due'] : ['الصافي المطلوب', s('due'), user() === 'all' ? 'كل المستخدمين' : user(), 'due'],
             ];
             $('kpis').innerHTML = cards.map(c => `<div class="rp-kpi ${c[3] || ''}"><span>${c[0]}</span><b class="en-digit">${num(c[1])}</b><small>${esc(c[2])}</small></div>`).join('');
             const sh = data.shift;
@@ -104,16 +109,39 @@
                 + (s('suspendedCount') ? ` — <span class="rp-red">${s('suspendedCount')} فاتورة معلقة بقيمة <b class="en-digit">${num(s('suspendedTotal'))}</b></span>` : '');
         }
 
+        // رسمين: المبيعات بالساعة (من الفواتير) + توزيع فلوس الوردية (من نفس أرقام الكروت)
+        function renderCharts() {
+            const list = (data.sales || []).filter(r => !r.cancelled && (user() === 'all' || r.by === user())), hrs = {};
+            list.forEach(r => { const h = parseInt(String(r.time).slice(0, 2), 10); if (!isNaN(h)) hrs[h] = (hrs[h] || 0) + (parseFloat(r.total) || 0); });
+            const ks = Object.keys(hrs).map(Number), lo = ks.length ? Math.min(...ks) : 9, hi = Math.min(23, Math.max(lo + 7, ...ks)), base = new Date(day); base.setMinutes(0, 0, 0);
+            const t = [], v = []; for (let h = lo; h <= hi; h++) { t.push(new Date(base).setHours(h)); v.push(hrs[h] || 0); }
+            const peak = ks.length ? ks.reduce((a, b) => hrs[b] > hrs[a] ? b : a) : null;
+            $('chHourNote').textContent = peak == null ? '' : `أعلى ساعة ${String(peak).padStart(2, '0')}:00 · ${num(hrs[peak])}`;
+            NSChart($('chHours'), { t, v, type: 'bar', day: true, h: 118, barMax: 34, fmt: x => num(x), extra: i => `<small>${list.filter(r => parseInt(r.time, 10) === lo + i).length} فاتورة</small>` });
+            const m = mineC(data), s = k => sumOf(m, k), parts = [['كاش', s('cash') + s('custPay'), '#119744'], ['بنك / محفظة', s('bank'), '#17283d'], ['مرتجع وملغاة', s('returns') + s('cancelled'), '#b42318'], ['مصروفات', s('out'), '#d97706'], ['طيارين', s('rider'), '#64748b']];
+            const tot = parts.reduce((a, p) => a + Math.max(0, p[1]), 0);
+            $('chMoneyNote').textContent = tot ? num(tot) : '';
+            $('chMoney').innerHTML = `<div class="rp-dist"><div class="rp-dist-bar">${tot ? parts.map(p => p[1] > 0 ? `<span style="width:${p[1] / tot * 100}%;background:${p[2]}" title="${p[0]}"></span>` : '').join('') : ''}</div>
+                <div class="rp-dist-legend">${parts.map(p => `<span><i style="background:${p[2]}"></i>${p[0]} <b class="en-digit">${num(p[1])}</b>${tot && p[1] > 0 ? ` <small class="en-digit">${Math.round(p[1] / tot * 100)}%</small>` : ''}</span>`).join('')}</div></div>`;
+        }
+
         function renderBody() {
             const t = TABS[tab], list = t[1](data) || [];
             $('footNote').textContent = '';
             if (tab === 'cashiers') {
-                const cells = c => [{ html: `<b>${esc(c.name)}</b>` }, c.salesCount, c.salesTotal, c.returnsTotal, c.netSales, c.cash, c.bank, c.custPay, c.returns + c.cancelled, c.out, c.suspendedCount, { html: `<b class="en-digit rp-due">${num(c.due)}</b>` }];
+                const cc = !!data.custodyShiftId, u = c => esc(c.name), btn = (act, c, t, title) => `<button type="button" class="rp-mini" data-act="${act}" data-user="${u(c)}" title="${title}">${t}</button>`;
+                const diffHtml = c => c.total ? (c.countDiff == null ? '' : `<b class="en-digit ${c.countDiff < 0 ? 'rp-red' : ''}">${num(c.countDiff)}</b>`)
+                    : c.countDiff == null ? btn('count', c, 'جرد', 'جرد الدرج عند الاستلام')
+                    : `<b class="en-digit ${c.countDiff < 0 ? 'rp-red' : 'rp-green'}">${c.countDiff < 0 ? 'عجز ' + num(-c.countDiff) : c.countDiff > 0 ? 'زيادة ' + num(c.countDiff) : 'مظبوط'}</b> ` + btn('count', c, '✎', 'تعديل الجرد');
+                const custHtml = c => `<span class="en-digit">${num(c.custody)}</span>` + (c.total ? '' : ' ' + btn('custody', c, '✎', 'تعديل العهدة') + (c.custody ? btn('nocustody', c, '✕', 'إلغاء العهدة') : ''));
+                const cells = c => [{ html: `<b>${esc(c.name)}</b>` }, c.salesCount, c.salesTotal, c.returnsTotal, c.netSales, c.cash, c.bank, c.custPay, c.returns + c.cancelled, c.out, c.rider, c.suspendedCount, { html: `<b class="en-digit">${num(c.due)}</b>` },
+                    ...(cc ? [{ html: custHtml(c) }, c.handed, { html: `<b class="en-digit rp-due">${num(c.expectedDrawer)}</b>` }, c.counted == null ? '' : c.counted, { html: diffHtml(c) }] : [])];
                 const s = k => sumOf(list, k);
-                $('tabBody').innerHTML = table(['المستخدم', 'عدد الفواتير', 'المبيعات', 'المرتجعات', 'صافي المبيعات', 'كاش', 'بنك / محفظة', 'تحصيل عملاء', 'مردود نقدي', 'مصروفات الدرج', 'معلقة', 'المطلوب تسليمه'],
+                $('tabBody').innerHTML = table(['المستخدم', 'عدد الفواتير', 'المبيعات', 'المرتجعات', 'صافي المبيعات', 'كاش', 'بنك / محفظة', 'تحصيل عملاء', 'مردود نقدي', 'مصروفات الدرج', 'عمولة طيارين', 'معلقة', 'الصافي', ...(cc ? ['العهدة', 'سلّم أثناء الوردية', 'المفروض في الدرج', 'اتعدّ', 'عجز / زيادة'] : [])],
                     list.map(c => Object.assign(cells(c), { attr: ` data-user="${esc(c.name)}" class="rp-click${c.name === user() ? ' sel' : ''}"` })),
-                    cells({ name: 'الإجمالي', salesCount: s('salesCount'), salesTotal: s('salesTotal'), returnsTotal: s('returnsTotal'), netSales: s('netSales'), cash: s('cash'), bank: s('bank'), custPay: s('custPay'), returns: s('returns'), cancelled: s('cancelled'), out: s('out'), suspendedCount: s('suspendedCount'), due: s('due') }));
-                $('footNote').textContent = 'اضغط على اسم المستخدم لعرض حسابه وأصنافه. المطلوب تسليمه = كاش + تحصيل عملاء − مردود نقدي (مرتجع وملغاة) − مصروفات ومدفوعات الدرج.';
+                    cells({ name: 'الإجمالي', salesCount: s('salesCount'), salesTotal: s('salesTotal'), returnsTotal: s('returnsTotal'), netSales: s('netSales'), cash: s('cash'), bank: s('bank'), custPay: s('custPay'), returns: s('returns'), cancelled: s('cancelled'), out: s('out'), rider: s('rider'), suspendedCount: s('suspendedCount'), due: s('due'), custody: s('custody'), handed: s('handed'), expectedDrawer: s('expectedDrawer'),
+                        counted: list.some(c => c.counted != null) ? s('counted') : null, countDiff: list.some(c => c.countDiff != null) ? s('countDiff') : null, total: true }));
+                $('footNote').textContent = 'الصافي = كاش (بعد الخصم) + تحصيل عملاء − مردود نقدي (مرتجع وملغاة) − مصروفات ومدفوعات الدرج − عمولة الطيارين. المفروض في الدرج = الصافي + العهدة − اللي سلّمه أثناء الوردية (حسبة بس، مش مصروف).' +(cc ? ' العجز والزيادة بيتسجلوا في تقرير "عجز وزيادة الكاشير".' : ' اختار وردية واحدة عشان تسجل العهدة والجرد.');
                 return;
             }
             if (tab === 'drawer') {
@@ -121,15 +149,9 @@
                 $('tabBody').innerHTML = `<div class="rp-narrow">${table(['البيان', 'القيمة'], [
                     line('إجمالي المبالغ الواردة', x.totalInflow), line('منها في الدرج', x.drawerInflow), line('منها بنك / محفظة', x.bankInflow),
                     line('إجمالي المبالغ الصادرة', x.totalOutflow, 'rp-red'), line('منها فواتير ملغاة', x.cancelledTotal, 'rp-red'), line('الصافي', x.netShift),
-                    ...(data.expectedDrawer != null ? [line('المتوقع في الدرج الآن (بالعهدة)', data.expectedDrawer, 'rp-due')] : []),
-                    ['قيمة العهدة', { html: `<input type="text" id="custodyInput" class="en-digit rp-input" value="${custody || ''}" placeholder="0">` }],
-                    ['صافي النقد (الصافي + العهدة)', { html: `<b class="en-digit rp-due" id="netCash">${num(x.netShift + custody)}</b>` }],
+                    line('العهدة', sumOf(mineC(data), 'custody')),
+                    ...(data.expectedDrawer != null ? [line('المتوقع في الدرج الآن (بالعهدة)', user() === 'all' ? data.expectedDrawer : sumOf(mineC(data), 'expectedDrawer'), 'rp-due')] : []),
                 ])}</div>`;
-                $('custodyInput').addEventListener('input', function () {
-                    this.value = this.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9.]/g, '');
-                    custody = parseFloat(this.value) || 0;
-                    $('netCash').textContent = num(x.netShift + custody);
-                });
                 return;
             }
             $('tabBody').innerHTML = table(t[2], list.map(t[3]), t[4] && t[4](list));
@@ -152,7 +174,7 @@
                 data = await res.json();
                 fill($('shiftSelect'), 'كل ورديات اليوم', (data.shifts || []).map(s => [s.id, s.label]));
                 fill($('userSelect'), 'كل المستخدمين', (data.users || []).map(u => [u, u]));
-                renderKpis(); renderTabs(); renderBody();
+                renderKpis(); renderCharts(); renderTabs(); renderBody();
             } finally {
                 document.body.classList.remove('rp-loading');
             }
@@ -164,7 +186,32 @@
         $('dateInput').onchange = function () { if (this.value) { day = new Date(this.value + 'T00:00:00'); load(); } };
         ['shiftSelect', 'userSelect', 'sourceSelect'].forEach(id => $(id).onchange = load);
         $('tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; renderTabs(); renderBody(); } };
+        const toNum = v => String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
+        const askNum = async (title, text, value) => (await Swal.fire({ title, text, input: 'text', inputValue: value ?? '', inputAttributes: { inputmode: 'decimal', dir: 'ltr' },
+            showCancelButton: true, confirmButtonText: 'حفظ', cancelButtonText: 'إلغاء', confirmButtonColor: '#119744',
+            preConfirm: v => { v = toNum(v); if (v === '' || isNaN(v) || +v < 0) { Swal.showValidationMessage('اكتب رقم صح'); return false; } return +v; } })).value;
+        async function act(kind, name) {
+            const c = (data.cashiers || []).find(x => x.name === name), sid = data.custodyShiftId;
+            const post = (url, body, label) => nsFetchWithApproval(url, { method: 'POST', body: JSON.stringify({ shift_id: sid, user: name, ...body }) }, label);
+            try {
+                if (kind === 'custody') {
+                    const v = await askNum(`عهدة ${name}`, 'المبلغ اللي اتسلم له في الدرج أول الوردية', c.custody || '');
+                    if (v == null) return;
+                    await post('/api/reports/custody', { amount: v }, 'تعديل عهدة ' + name);
+                } else if (kind === 'nocustody') {
+                    if (!(await Swal.fire({ title: `إلغاء عهدة ${name}؟`, icon: 'question', showCancelButton: true, confirmButtonText: 'إلغاء العهدة', cancelButtonText: 'رجوع' })).isConfirmed) return;
+                    await post('/api/reports/custody', { amount: 0 }, 'إلغاء عهدة ' + name);
+                } else {
+                    const v = await askNum(`جرد درج ${name}`, `المفروض يكون في الدرج ${num(c.expectedDrawer)} — اكتب اللي اتعدّ فعلاً`, c.counted ?? '');
+                    if (v == null) return;
+                    await post('/api/reports/count', { counted: v }, 'جرد درج ' + name);
+                }
+                load();
+            } catch (err) { Swal.fire({ icon: 'error', title: err.message }); }
+        }
         $('tabBody').onclick = e => {
+            const b = e.target.closest('[data-act]');
+            if (b) { e.stopPropagation(); return act(b.dataset.act, b.dataset.user); }
             const r = e.target.closest('[data-user]');
             if (!r) return;
             const sel = $('userSelect'), name = r.dataset.user;
@@ -177,7 +224,7 @@
         $('btnExport').onclick = () => {
             if (!data) return;
             const rows = [['المستخدم', 'عدد الفواتير', 'المبيعات', 'المرتجعات', 'صافي المبيعات', 'كاش', 'بنك', 'تحصيل عملاء', 'مردود نقدي', 'مصروفات الدرج', 'معلقة', 'المطلوب تسليمه'],
-                ...data.cashiers.map(c => [c.name, c.salesCount, c.salesTotal, c.returnsTotal, c.netSales, c.cash, c.bank, c.custPay, c.returns + c.cancelled, c.out, c.suspendedCount, c.due]),
+                ...mineC(data).map(c => [c.name, c.salesCount, c.salesTotal, c.returnsTotal, c.netSales, c.cash, c.bank, c.custPay, c.returns + c.cancelled, c.out, c.suspendedCount, c.due]),
                 [], ['الصنف', 'الكمية', 'مرتجع', 'القيمة'], ...data.items.map(i => [i.name, i.qty, i.returned, i.total])];
             const a = document.createElement('a');
             a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' }));
@@ -189,6 +236,8 @@
     })();
     </script>
     @include('partials.page-print', ['page' => 'shift_report'])
+    <script src="/vendor/sweetalert2/sweetalert2.all.min.js"></script>
+    <script src="/js/nextstore-approval.js"></script>
     <script src="/js/nextstore-nav.js"></script>
     <script src="/js/nextstore-alerts.js"></script>
 </body>

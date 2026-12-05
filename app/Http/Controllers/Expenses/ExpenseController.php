@@ -14,19 +14,27 @@ class ExpenseController extends Controller
     // 1. شاشة إدارة وتسجيل المصروفات (/expenses)
     public function index()
     {
-        return view('expenses.index', $this->buildBootstrapPayload());
+        return view('expenses.index', ['initialTree' => $this->tree()]);
     }
 
-    // 2. شاشة تقارير وسجل المصروفات (/expenses/reports)
+    // /expenses/reports نفس الشاشة (تسجيل + سجل يوم بيوم)
     public function reports()
     {
-        return view('expenses.reports', $this->buildBootstrapPayload());
+        return $this->index();
     }
 
-    // 3. API جلب الشجرة والمصروفات المحدثة
-    public function bootstrapApi()
+    // الشجرة + مصروفات الفترة (?from=&to=، افتراضياً النهارده)
+    public function bootstrapApi(Request $request)
     {
-        return response()->json($this->buildBootstrapPayload());
+        $from = $request->date('from')?->toDateString() ?? now()->toDateString();
+        $to = max($from, $request->date('to')?->toDateString() ?? $from);
+        $shifts = DB::table('pos_shifts')->orderByDesc('id')->limit(60)->get(['id', 'shift_no', 'status', 'started_at', 'ended_at', 'started_by_name']);
+        $sel = $request->query('shift');
+        $shift = $sel === 'open' ? $shifts->firstWhere('status', 'open') : ($sel ? $shifts->firstWhere('id', (int) $sel) ?? DB::table('pos_shifts')->find((int) $sel) : null);
+        // الوردية: كل مصروف اتعمل من فتحها لقفلها (نفس نافذة حساب الدرج) حتى لو عدّت 12 بالليل
+        $p = $this->buildBootstrapPayload($from, $to, $shift ?: ($sel ? false : null));
+        return response()->json($p + ['shifts' => $shifts->map(fn ($s) => ['id' => (int) $s->id, 'no' => (int) $s->shift_no, 'open' => $s->status === 'open', 'from' => $s->started_at, 'to' => $s->ended_at, 'by' => $s->started_by_name])->values(),
+            'shift' => $shift ? ['id' => (int) $shift->id, 'no' => (int) $shift->shift_no, 'from' => $shift->started_at, 'to' => $shift->ended_at] : null]);
     }
 
     private function ensureDefaultTreeExists(): void
@@ -88,11 +96,11 @@ class ExpenseController extends Controller
         }
     }
 
-    private function buildBootstrapPayload(): array
+    private function tree(): array
     {
         $this->ensureDefaultTreeExists();
 
-        $tree = ExpenseAccount::orderBy('id')
+        return ExpenseAccount::orderBy('id')
             ->get()
             ->map(fn (ExpenseAccount $acc) => [
                 'id' => 'acc-' . $acc->id,
@@ -102,8 +110,17 @@ class ExpenseController extends Controller
             ])
             ->values()
             ->all();
+    }
 
-        $expenses = Expense::withTrashed()
+    /** $shift: وردية (نافذة وقتها) أو false = وردية مطلوبة ومش موجودة (مفيش مفتوحة) أو null = بالتاريخ */
+    private function buildBootstrapPayload(?string $from = null, ?string $to = null, object|false|null $shift = null): array
+    {
+        $from ??= now()->toDateString();
+        $to ??= $from;
+        $tree = $this->tree();
+
+        $expenses = ($shift === false ? Expense::whereRaw('1 = 0') : ($shift ? Expense::whereBetween('created_at', [$shift->started_at, $shift->ended_at ?: now()])
+            : Expense::whereDate('expense_date', '>=', $from)->whereDate('expense_date', '<=', $to)))
             ->orderByDesc('expense_date')
             ->orderByDesc('id')
             ->get()
@@ -225,7 +242,7 @@ class ExpenseController extends Controller
                     'description' => trim($data['description'] ?? ''),
                     'amount' => round((float) $data['amount'], 2),
                     'source' => trim($data['source']),
-                    'updated_by' => 'مدير الفرع',
+                    'updated_by' => \App\Support\PosAuth::name(),
                     'updated_time_label' => $nowLabel,
                     'is_synced' => false,
                 ]);

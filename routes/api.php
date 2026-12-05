@@ -24,7 +24,15 @@ Route::prefix('hq')->middleware('hq')->group(function () {
     Route::post('/status', [\App\Http\Controllers\HqApiController::class, 'status'])->middleware('throttle:30,1');
     Route::post('/heartbeat', [\App\Http\Controllers\HqApiController::class, 'heartbeat'])->middleware('throttle:30,1');
 });
-Route::post('/cloud/sync', [\App\Http\Controllers\CloudSyncController::class, 'sync'])->middleware(['hq', 'cloud.token', 'throttle:240,1']);
+Route::get('/releases/latest', [\App\Http\Controllers\SiteController::class, 'latest'])->middleware(['hq', 'throttle:60,1']);
+Route::post('/cloud/sync', [\App\Http\Controllers\CloudSyncController::class, 'sync'])->middleware(['hq', 'cloud.token']);
+Route::post('/cloud/lock', [\App\Http\Controllers\CloudSyncController::class, 'lock'])->middleware(['hq', 'cloud.token']);
+Route::middleware(['hq', 'cloud.token', 'throttle:120,1'])->prefix('/cloud/web')->group(function () {
+    Route::get('/shop', [\App\Http\Controllers\CloudSyncController::class, 'webShopData']);
+    Route::post('/shop', [\App\Http\Controllers\CloudSyncController::class, 'webShopSave']);
+    Route::post('/order', [\App\Http\Controllers\CloudSyncController::class, 'webOrder']);
+    Route::get('/receipt/{id}', [\App\Http\Controllers\CloudSyncController::class, 'webReceipt'])->whereNumber('id');
+});
 
 // جاهزية المتجر الإلكتروني: نفس الهيكل تحت store و ecommerce بـ api_token
 foreach (['store', 'ecommerce'] as $ns) {

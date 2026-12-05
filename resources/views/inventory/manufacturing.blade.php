@@ -964,8 +964,10 @@
         }
     </style>
     <link rel="stylesheet" href="/css/nextstore-erp.css">
+    <link rel="stylesheet" href="/css/nextstore-inventory.css">
+    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
-<body class="ns-erp">
+<body class="ns-erp inv-page">
 
     <header class="ns-header">
         <div class="ns-header-right">
@@ -1000,7 +1002,7 @@
         <!-- اليمين: شاشة التصنيع والعروض والسلة الواسعة -->
         <section class="ns-panel">
             <div class="ns-panel-header">
-                <span><i class="fa-solid fa-wand-magic-sparkles"></i> تكوين صنف مُصنَّع أو بوكس تجميعي</span>
+                <span><i class="fa-solid fa-layer-group"></i> تكوين صنف مُصنَّع أو بوكس تجميعي</span>
                 <div style="display:flex; align-items:center; gap:10px;">
                     <span style="font-size:11px; color:#cbd5e1;">(الأسهم ↑↓ للتنقل بالسلة + Enter لتعديل بيانات الصنف نفسه)</span>
                     <span class="mode-badge" id="builderModeBadge">عملية جديدة</span>
@@ -1381,15 +1383,15 @@
                 return;
             }
 
-            const isPiece = product.unit === 'قطعة' || product.unit === 'علبة';
+            const isWeigh = ['كيلو', 'لتر'].includes(product.unit); // الجرام للكيلو/اللتر بس، وأي وحدة تانية بالعدد
             selectedComponents.push({
                 productId: String(product.id),
                 name: product.name,
                 availableQty: parseFloat(product.qty) || 0,
                 baseUnit: product.unit || 'كيلو',
                 costPerKg: parseFloat(product.lastBuyPrice) || 0,
-                inputQty: isPiece ? 1 : 250,
-                inputUnit: isPiece ? 'kg' : 'gram'
+                inputQty: isWeigh ? 250 : 1,
+                inputUnit: isWeigh ? 'gram' : 'kg'
             });
 
             activeBasketRowIndex = selectedComponents.length - 1;
@@ -1402,6 +1404,15 @@
         function getComponentNormalizedQty(comp) {
             const q = parseFloat(comp.inputQty) || 0;
             return comp.inputUnit === 'gram' ? (q / 1000) : q;
+        }
+
+        function refreshComponentNumbers() {
+            const total = selectedComponents.reduce((sum, c) => sum + getComponentNormalizedQty(c), 0);
+            document.querySelectorAll('#componentsTableBody tr[data-index]').forEach((tr, i) => {
+                const q = getComponentNormalizedQty(selectedComponents[i]);
+                tr.querySelector('.ratio-pill').textContent = (total > 0 ? q / total * 100 : 0).toFixed(1) + '%';
+                tr.querySelector('.comp-row-cost').textContent = formatMoney(q * selectedComponents[i].costPerKg) + ' ج.م';
+            });
         }
 
         function renderComponentsTable() {
@@ -1447,15 +1458,15 @@
                             <div class="qty-inline-group">
                                 <input type="text" class="qty-input-cell comp-qty-input" data-index="${idx}" value="${comp.inputQty}">
                                 <select class="unit-select-cell comp-unit-select" data-index="${idx}">
-                                    <option value="gram" ${comp.inputUnit === 'gram' ? 'selected' : ''}>جرام</option>
-                                    <option value="kg" ${comp.inputUnit === 'kg' ? 'selected' : ''}>${comp.baseUnit === 'كيلو' ? 'كيلو' : 'قطعة/وحدة'}</option>
+                                    ${['كيلو', 'لتر'].includes(comp.baseUnit) || comp.inputUnit === 'gram' ? `<option value="gram" ${comp.inputUnit === 'gram' ? 'selected' : ''}>${comp.baseUnit === 'لتر' ? 'مللي' : 'جرام'}</option>` : ''}
+                                    <option value="kg" ${comp.inputUnit === 'kg' ? 'selected' : ''}>${comp.baseUnit}</option>
                                 </select>
                             </div>
                         </td>
                         <td style="text-align:center;">
                             <span class="ratio-pill">${ratioPercent.toFixed(1)}%</span>
                         </td>
-                        <td style="text-align:center; font-weight:900; color:var(--ns-danger);">${formatMoney(rowCost)} ج.م</td>
+                        <td class="comp-row-cost" style="text-align:center; font-weight:900; color:var(--ns-danger);">${formatMoney(rowCost)} ج.م</td>
                         <td style="text-align:center;">
                             <button type="button" class="btn-remove-comp" data-index="${idx}">
                                 <i class="fa-solid fa-xmark"></i>
@@ -1488,7 +1499,7 @@
                     const idx = parseInt(this.getAttribute('data-index'), 10);
                     this.value = toEnglishDigits(this.value).replace(/[^0-9.]/g, '');
                     selectedComponents[idx].inputQty = parseFloat(this.value) || 0;
-                    renderComponentsTable();
+                    refreshComponentNumbers(); // من غير إعادة رسم: الرسم كان بيطلّع المؤشر من الخانة بعد كل رقم
                     recalculateCostAndPrice(true);
                 });
             });
@@ -1496,12 +1507,10 @@
             tbody.querySelectorAll('.comp-unit-select').forEach(sel => {
                 sel.addEventListener('change', function () {
                     const idx = parseInt(this.getAttribute('data-index'), 10);
-                    selectedComponents[idx].inputUnit = this.value;
-                    if (this.value === 'kg' && selectedComponents[idx].inputQty >= 10) {
-                        selectedComponents[idx].inputQty = selectedComponents[idx].inputQty / 1000;
-                    } else if (this.value === 'gram' && selectedComponents[idx].inputQty <= 5) {
-                        selectedComponents[idx].inputQty = selectedComponents[idx].inputQty * 1000;
+                    if (this.value !== selectedComponents[idx].inputUnit) { // نفس الكمية بالوحدة التانية
+                        selectedComponents[idx].inputQty = Number((this.value === 'kg' ? selectedComponents[idx].inputQty / 1000 : selectedComponents[idx].inputQty * 1000).toFixed(6));
                     }
+                    selectedComponents[idx].inputUnit = this.value;
                     renderComponentsTable();
                     recalculateCostAndPrice(true);
                 });

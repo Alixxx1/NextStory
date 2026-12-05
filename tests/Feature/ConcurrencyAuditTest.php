@@ -47,7 +47,7 @@ class ConcurrencyAuditTest extends TestCase
     public function test_same_client_uuid_from_two_devices_is_saved_once_and_numbers_never_collide(): void
     {
         $credit = $this->sale(['customerId' => $this->customerId, 'customerName' => 'اسم قديم في الشاشة', 'paymentType' => 'credit', 'paidAmount' => 10, 'dueAmount' => 40]);
-        $first = $this->as(['pos.sales'])->postJson('/api/pos/invoices/store', $credit)->assertOk()->json();
+        $first = $this->as(['pos.sales', 'pos.credit'])->postJson('/api/pos/invoices/store', $credit)->assertOk()->json();
         // نفس الطلب اتبعت تاني (إعادة محاولة الطابور) من جهاز تاني
         $again = $this->as(['pos.sales'], 10, 'كاشير 2')->postJson('/api/pos/invoices/store', $credit)->assertOk()->json();
         $this->assertSame($first['invoiceNumber'], $again['invoiceNumber']);
@@ -185,5 +185,18 @@ class ConcurrencyAuditTest extends TestCase
         $p = $this->withSession($admin)->getJson('/api/reports/comprehensive-data')->json('profits');
         $this->assertEquals(360, $p['cogs']);   // 18 قطعة × 20
         $this->assertEquals(75, $p['itemsProfit']);
+    }
+
+    /** صفوف سلة الفاتورة المعلقة (html) بترجع زي ما اتعلّقت (فلتر الوسوم كان بيحوّلها نص)، والمعلقة القديمة المتبوظة بترجع سليمة */
+    public function test_suspended_invoice_cart_html_survives(): void
+    {
+        $html = '<tr class="cart-item-row" data-raw-name="سكر"><td class="item-qty">2 قطعة</td></tr>';
+        $this->as(['pos.sales'])->postJson('/api/pos/suspended', ['snapshot' => ['id' => 'susp-h', 'invoiceNumber' => 7, 'total' => 20, 'html' => $html, 'customerName' => '<b>علي</b>']])->assertOk();
+        $got = collect($this->as(['pos.sales'])->getJson('/api/pos/suspended')->json('invoices'))->firstWhere('id', 'susp-h');
+        $this->assertSame($html, $got['html']);
+        $this->assertStringNotContainsString('<b>', $got['customerName']); // باقي النصوص لسه بتتفلتر
+        $old = json_decode(DB::table('suspended_invoices')->where('client_id', 'susp-h')->value('snapshot'), true);
+        DB::table('suspended_invoices')->where('client_id', 'susp-h')->update(['snapshot' => json_encode(['html' => str_replace('<', '‹', $html)] + $old, JSON_UNESCAPED_UNICODE)]);
+        $this->assertSame($html, collect($this->as(['pos.sales'])->getJson('/api/pos/suspended')->json('invoices'))->firstWhere('id', 'susp-h')['html']);
     }
 }

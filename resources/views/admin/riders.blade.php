@@ -30,6 +30,16 @@
     .rd-orders li { display: flex; gap: 8px; border-top: 1px dashed #e2e8f0; padding: 3px 0; }
     .rd-empty { padding: 30px; text-align: center; color: var(--mut); font-weight: 700; }
     .rd-link { border: 0; background: none; color: #0369a1; font-weight: 800; padding: 0; }
+    .rd-day { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--b); background: #f8fafc; flex-wrap: wrap; font-weight: 700; font-size: 13px; color: var(--mut); }
+    .rd-day select, .rd-day input[data-nsdp], .rd-day input[type=date] { height: 32px; border: 1px solid var(--b); border-radius: 6px; padding: 0 8px; font-weight: 700; background: #fff; color: #17283d; }
+    .rd-day input[data-nsdp], .rd-day input[type=date] { width: 118px; }
+    .rd-arrow { width: 32px; height: 32px; border: 1px solid var(--b); border-radius: 6px; background: #fff; color: var(--nv); }
+    #rdSum th:not(:first-child), #rdSum td:not(:first-child) { text-align: center; }
+    .rd-tabs { display: flex; border-bottom: 1px solid var(--b); }
+    .rd-tabs button { flex: 1; height: 36px; border: 0; background: #fff; font-weight: 800; color: var(--mut); border-bottom: 2px solid transparent; }
+    .rd-tabs button.on { color: var(--nv); border-color: var(--gr); background: #f8fafc; }
+    .rd-table tfoot td { position: sticky; bottom: 0; background: #e9edf2; font-weight: 800; border-top: 1px solid var(--b); }
+    .rd-more { padding: 6px 12px; background: #fef9c3; font-weight: 700; font-size: 13px; color: #713f12; }
 </style>
 
 <div class="rd-page">
@@ -59,14 +69,29 @@
     <section class="rd-card">
         <div class="rd-head"><i class="fas fa-route"></i> <span id="rdRunsTitle">سجل التسليمات</span>
             <button class="rd-btn ms-auto" style="height:30px" type="button" onclick="NextStoreDispatch.open()"><i class="fas fa-motorcycle"></i> تسليم طلبات لطيار</button>
-            <button class="rd-btn sec" style="height:30px" id="rdAll" type="button">كل الطيارين</button></div>
+            <button class="rd-btn sec" style="height:30px" id="rdPrint" type="button"><i class="fas fa-print"></i> طباعة تقرير</button>
+            <button class="rd-btn sec" style="height:30px" id="rdExcel" type="button"><i class="fas fa-file-excel"></i> Excel</button></div>
+        <div class="rd-day">
+            <select id="rdRider" title="الطيار"></select>
+            <select id="rdPeriod" title="الفترة">
+                <option value="day">يوم</option><option value="shift">الوردية المفتوحة</option><option value="week">آخر 7 أيام</option>
+                <option value="month">الشهر ده</option><option value="range">فترة من / إلى</option><option value="all">كل الأيام</option>
+            </select>
+            <button type="button" class="rd-arrow" data-day="-1" title="اللي فات"><i class="fas fa-chevron-right"></i></button>
+            <input type="date" id="rdFrom" class="num"><span data-to>إلى</span><span data-to><input type="date" id="rdTo" class="num"></span>
+            <button type="button" class="rd-arrow" data-day="1" title="اللي بعده"><i class="fas fa-chevron-left"></i></button>
+            <button type="button" class="rd-btn sec" id="rdToday" style="height:32px">النهارده</button>
+        </div>
         <div class="rd-stats">
             <div class="rd-stat"><span>عدد الطلبات</span><b class="num" id="stOrders">0</b></div>
             <div class="rd-stat"><span>إجمالي التحصيل</span><b class="num" id="stCollect">0</b></div>
             <div class="rd-stat"><span>العمولات (مصروف)</span><b class="num text-danger" id="stComm">0</b></div>
             <div class="rd-stat"><span>الصافي للمحل</span><b class="num text-success" id="stNet">0</b></div>
         </div>
-        <div class="rd-scroll">
+        <div class="rd-tabs"><button type="button" class="on" data-tab="sum">الملخص</button><button type="button" data-tab="runs">التسليمات بالطلبات</button></div>
+        <div class="rd-more d-none" id="rdMore">معروض آخر 500 تسليم بس (الملخص والأرقام فوق لكل الفترة).</div>
+        <div class="rd-scroll" data-pane="sum"><table class="rd-table" id="rdSum"></table></div>
+        <div class="rd-scroll d-none" data-pane="runs">
             <table class="rd-table">
                 <thead><tr><th>#</th><th>التاريخ</th><th>الطيار</th><th>الطلبات</th><th>التحصيل</th><th>العمولة</th><th>الصافي</th><th>بواسطة</th><th></th></tr></thead>
                 <tbody id="rdRuns"></tbody>
@@ -75,6 +100,7 @@
     </section>
 </div>
 
+<script src="/js/nextstore-excel.js"></script>
 <script>
 (() => {
     const $ = id => document.getElementById(id);
@@ -85,7 +111,7 @@
     const api = (url, body) => fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify(body) } : { headers: { Accept: 'application/json' } })
         .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.message || 'حصل خطأ'); return d; });
     const form = $('rdForm');
-    let riders = [], selected = null, lastRuns = [];
+    let riders = [], selected = null, lastRuns = [], data = { summary: [], days: [], more: false }, tab = 'sum', seq = 0;
 
     function renderRiders() {
         $('rdCount').textContent = `${riders.filter(r => r.isActive).length} نشط`;
@@ -95,14 +121,41 @@
             <td><button class="rd-link" data-edit="${r.id}" type="button">تعديل</button></td></tr>`).join('') || '<tr><td colspan="6" class="rd-empty">لسه مفيش طيارين، ضيف أول واحد من فوق.</td></tr>';
     }
 
+    const KEYS = ['runs', 'orders', 'total', 'collect', 'commission', 'net'];
+    const total = (rows, k) => rows.reduce((s, x) => s + Number(x[k] || 0), 0);
+    // صفوف الملخص: كل الطيارين = سطر لكل طيار، طيار واحد = سطر لكل يوم (أو لكل تسليم لو يوم واحد)
+    function sumRows() {
+        if (!selected) return data.summary.map(x => ({ ...x, label: x.name, id: x.riderId }));
+        if (data.days.length > 1) return data.days.map(x => ({ ...x, label: x.day.replaceAll('-', '/') }));
+        return [...lastRuns].reverse().map(x => ({ label: `تسليم ${x.runNo} · ${String(x.createdAt).slice(11, 16)}`, runs: 1, orders: x.ordersCount, total: x.ordersTotal, collect: x.collectTotal, commission: x.commission, net: x.net }));
+    }
+    function renderSum() {
+        const rows = sumRows(), cells = x => `${KEYS.slice(0, 5).map(k => `<td class="num ${k === 'commission' ? 'text-danger' : ''}">${money(x[k])}</td>`).join('')}<td class="num text-success fw-bold">${money(x.net)}</td>`;
+        $('rdSum').innerHTML = `<thead><tr><th>${!selected ? 'الطيار' : data.days.length > 1 ? 'اليوم' : 'التسليم'}</th><th>تسليمات</th><th>طلبات</th><th>الفواتير</th><th>التحصيل</th><th>العمولة</th><th>الصافي</th></tr></thead>
+            <tbody>${rows.map(x => `<tr ${x.id ? `class="rider" data-id="${x.id}" title="عرض الطيار ده بس"` : ''}><td><b>${esc(x.label)}</b></td>${cells(x)}</tr>`).join('') || '<tr><td colspan="7" class="rd-empty">مفيش تسليمات في الفترة دي.</td></tr>'}</tbody>
+            ${rows.length > 1 ? `<tfoot><tr><td>الإجمالي</td>${cells(Object.fromEntries(KEYS.map(k => [k, total(data.summary, k)])))}</tr></tfoot>` : ''}`;
+    }
+    const period = () => ({ shift: 'الوردية المفتوحة', all: 'كل الأيام' })[$('rdPeriod').value] || ($('rdFrom').value === $('rdTo').value ? $('rdFrom').value : `${$('rdFrom').value} إلى ${$('rdTo').value}`).replaceAll('-', '/');
+    const riderName = () => riders.find(x => x.id === selected)?.name || 'كل الطيارين';
+
     async function loadRuns() {
-        const r = riders.find(x => x.id === selected);
-        $('rdRunsTitle').textContent = r ? `سجل تسليمات ${r.name}${r.phone ? ' · ' + r.phone : ''}` : 'سجل التسليمات (كل الطيارين)';
-        const { runs } = await api('/api/pos/dispatch/runs' + (selected ? `?rider_id=${selected}` : ''));
-        lastRuns = runs;
-        const sum = k => runs.reduce((s, x) => s + Number(x[k] || 0), 0);
-        $('stOrders').textContent = sum('ordersCount'); $('stCollect').textContent = money(sum('collectTotal'));
-        $('stComm').textContent = money(sum('commission')); $('stNet').textContent = money(sum('net'));
+        const p = $('rdPeriod').value, fixed = p === 'shift' || p === 'all';
+        if (p === 'day') $('rdTo').value = $('rdFrom').value;
+        if (!fixed && $('rdFrom').value > $('rdTo').value) $('rdTo').value = $('rdFrom').value;
+        $('rdFrom').disabled = $('rdTo').disabled = fixed;
+        document.querySelectorAll('[data-day]').forEach(b => b.disabled = fixed);
+        document.querySelectorAll('[data-to]').forEach(b => b.classList.toggle('d-none', p === 'day' || fixed));
+        $('rdRider').value = selected || '';
+        $('rdRunsTitle').textContent = riderName();
+        const q = new URLSearchParams(p === 'shift' ? { shift: 'open' } : p === 'all' ? {} : { from: $('rdFrom').value, to: $('rdTo').value });
+        if (selected) q.set('rider_id', selected);
+        const n = ++seq, d = await api('/api/pos/dispatch/runs?' + q);
+        if (n !== seq) return; // فلتر أحدث اتغيّر في الأثناء
+        data = d; const runs = lastRuns = d.runs;
+        $('stOrders').textContent = money(total(d.summary, 'orders')); $('stCollect').textContent = money(total(d.summary, 'collect'));
+        $('stComm').textContent = money(total(d.summary, 'commission')); $('stNet').textContent = money(total(d.summary, 'net'));
+        $('rdMore').classList.toggle('d-none', !d.more || tab !== 'runs');
+        renderSum();
         $('rdRuns').innerHTML = runs.map(x => `<tr><td class="num">${x.runNo}</td><td class="num">${esc(String(x.createdAt).slice(0, 16))}</td>
             <td><b>${esc(x.riderName)}</b><div class="num small text-muted">${esc(x.riderPhone || '')}</div></td>
             <td>${x.ordersCount} طلب<ul class="rd-orders">${x.orders.map(o => `<li><span class="num">#${esc(o.orderNo)}</span><span>${esc(o.customerName)}</span><span class="text-muted">${esc(o.customerAddress || '')}</span><span class="num ms-auto">${money(o.amount)}</span>${o.commission ? `<span class="num text-danger">-${money(o.commission)}</span>` : ''}</li>`).join('')}</ul></td>
@@ -110,7 +163,8 @@
             || '<tr><td colspan="9" class="rd-empty">مفيش تسليمات لسه.</td></tr>';
     }
 
-    async function loadRiders() { riders = (await api('/api/pos/riders')).riders; renderRiders(); }
+    async function loadRiders() { riders = (await api('/api/pos/riders')).riders; renderRiders();
+        $('rdRider').innerHTML = '<option value="">كل الطيارين</option>' + riders.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join(''); $('rdRider').value = selected || ''; }
 
     function fill(r) {
         form.id.value = r?.id || ''; form.name.value = r?.name || ''; form.phone.value = r?.phone || ''; form.national_id.value = r?.nationalId || '';
@@ -129,16 +183,71 @@
         } catch (err) { Swal.fire('تعذر الحفظ', err.message, 'error'); }
     });
     $('rdCancel').onclick = () => fill(null);
-    $('rdAll').onclick = () => { selected = null; renderRiders(); loadRuns(); };
+    const load = () => loadRuns().catch(err => Swal.fire('خطأ', err.message, 'error'));
+    const pick = id => { selected = id; renderRiders(); load(); };
+    $('rdRider').onchange = e => pick(Number(e.target.value) || null);
+    $('rdSum').addEventListener('click', e => { const row = e.target.closest('[data-id]'); if (row) pick(Number(row.dataset.id)); });
+    document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+        tab = b.dataset.tab;
+        document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+        document.querySelectorAll('[data-pane]').forEach(x => x.classList.toggle('d-none', x.dataset.pane !== tab));
+        $('rdMore').classList.toggle('d-none', !data.more || tab !== 'runs');
+    });
     $('rdRiders').addEventListener('click', e => {
         const edit = e.target.closest('[data-edit]');
         if (edit) return fill(riders.find(r => r.id === Number(edit.dataset.edit)));
         const row = e.target.closest('tr.rider');
-        if (row) { selected = Number(row.dataset.id); renderRiders(); loadRuns(); }
+        if (row) pick(Number(row.dataset.id) === selected ? null : Number(row.dataset.id));
     });
 
+    // تقرير مطبوع موفّر للورق: ملخص (سطر لكل طيار/يوم) أو تفصيلي (سطر لكل طلب)
+    const summaryReport = () => ({ title: `تقرير ${selected ? 'الطيار ' : ''}${riderName()}`, period: period(),
+        cols: [{ t: !selected ? 'الطيار' : data.days.length > 1 ? 'اليوم' : 'التسليم' }, { t: 'تسليمات', min: 2 }, { t: 'طلبات' }, { t: 'الفواتير', min: 2 }, { t: 'تحصيل', min: 1 }, { t: 'عمولة' }, { t: 'الصافي' }],
+        rows: sumRows().map(x => [x.label, ...KEYS.map(k => Number(x[k]))]), total: ['الإجمالي', ...KEYS.map(k => total(data.summary, k))] });
+    function detailReport() {
+        const byDay = selected && data.days.length > 1, groups = new Map();
+        [...lastRuns].reverse().forEach(x => { const k = byDay ? String(x.createdAt).slice(0, 10).replaceAll('-', '/') : x.riderName; groups.set(k, [...(groups.get(k) || []), x]); });
+        const line = o => [o.customerName || '', o.customerAddress || '', '#' + o.orderNo, Number(o.amount), Number(o.collect ?? o.amount), Number(o.commission) || 0];
+        return { title: `تقرير ${selected ? 'الطيار ' : ''}${riderName()}`, period: `${period()} · تفصيلي`,
+            cols: [{ t: 'العميل' }, { t: 'العنوان', min: 2 }, { t: 'طلب' }, { t: 'الفاتورة', min: 2 }, { t: 'تحصيل' }, { t: 'عمولة' }],
+            rows: [...groups].flatMap(([k, xs]) => [...(groups.size > 1 ? [{ group: `${k}: ${total(xs, 'ordersCount')} طلب · عمولة ${money(total(xs, 'commission'))} · صافي ${money(total(xs, 'net'))}` }] : []), ...xs.flatMap(x => x.orders.map(line))]),
+            total: ['الإجمالي', '', total(data.summary, 'orders'), total(data.summary, 'total'), total(data.summary, 'collect'), total(data.summary, 'commission')] };
+    }
+    $('rdPrint').onclick = async () => {
+        if (!data.summary.length) return Swal.fire('مفيش تسليمات', 'مفيش تسليمات في الفترة دي.', 'info');
+        const ask = await Swal.fire({ title: `${riderName()} · ${period()}`, html: `ملخص: <b>${sumRows().length}</b> سطر${data.more ? '<br>التفصيلي محتاج فترة أقصر (أكتر من 500 تسليم)' : ` &nbsp;|&nbsp; تفصيلي: <b>${total(data.summary, 'orders')}</b> سطر`}`,
+            showDenyButton: !data.more, showCancelButton: true, confirmButtonText: 'طباعة ملخص', denyButtonText: 'طباعة تفصيلي', cancelButtonText: 'إلغاء', confirmButtonColor: '#119744', denyButtonColor: '#17283d' });
+        if (ask.isConfirmed || ask.isDenied) NextStoreDispatch.printReport(ask.isConfirmed ? summaryReport() : detailReport());
+    };
+    $('rdExcel').onclick = () => {
+        if (!data.summary.length) return Swal.fire('مفيش تسليمات', 'مفيش حاجة للتصدير في الفترة دي.', 'info');
+        if (tab === 'runs' && data.more) return Swal.fire('الفترة كبيرة', 'اختار فترة أقصر للتصدير التفصيلي، أو صدّر من تبويب الملخص.', 'info');
+        const rep = summaryReport(), rows = lastRuns.flatMap(x => x.orders.map(o => [x.runNo, String(x.createdAt).slice(0, 16), x.riderName, o.orderNo, o.customerName, o.customerAddress || '', Number(o.amount) || 0, Number(o.collect ?? o.amount) || 0, Number(o.commission) || 0]));
+        const sum = i => rows.reduce((s, r) => s + r[i], 0);
+        rows.push(['', '', 'الإجمالي', '', '', '', sum(6), sum(7), sum(8)]);
+        NSExcel.save('الطيارين ' + `${riderName()} ${period()}`.replace(/[\\/:*?"<>|]/g, '-'), ...(tab === 'sum' ? [rep.cols.map(c => c.t), [...rep.rows, rep.total]]
+            : [['التسليم', 'الوقت', 'الطيار', 'رقم الطلب', 'العميل', 'العنوان', 'الفاتورة', 'التحصيل', 'العمولة'], rows])).catch(err => Swal.fire('خطأ', err.message, 'error'));
+    };
     $('rdRuns').addEventListener('click', e => { const b = e.target.closest('[data-print]'); if (b) NextStoreDispatch.printRun(lastRuns.find(r => r.id === Number(b.dataset.print))); });
     document.addEventListener('ns:dispatched', () => loadRiders().then(loadRuns));
+    // التاريخ: السهم اليمين = اللي فات (يوم/أسبوع/شهر حسب الفترة)، والشمال = اللي بعده
+    const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const add = (v, n) => { const d = new Date(v + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+    const setRange = (a, b) => { $('rdFrom').value = a; $('rdTo').value = b; load(); };
+    const month = (v, n) => { const d = new Date(v + 'T12:00:00'); return [iso(new Date(d.getFullYear(), d.getMonth() + n, 1, 12)), iso(new Date(d.getFullYear(), d.getMonth() + n + 1, 0, 12))]; };
+    document.querySelectorAll('[data-day]').forEach(b => b.onclick = () => {
+        const n = Number(b.dataset.day), [a, z] = [$('rdFrom').value, $('rdTo').value];
+        if ($('rdPeriod').value === 'month') return setRange(...month(a, n));
+        const len = Math.round((new Date(z) - new Date(a)) / 864e5) + 1;
+        setRange(add(a, n * len), add(z, n * len));
+    });
+    $('rdPeriod').onchange = e => { const t = today(), p = e.target.value;
+        p === 'week' ? setRange(add(t, -6), t) : p === 'month' ? setRange(...month(t, 0)) : p === 'day' ? setRange(t, t) : load(); };
+    $('rdToday').onclick = () => { $('rdPeriod').value = 'day'; setRange(today(), today()); };
+    // تعديل تاريخ بإيدك وانت على أسبوع/شهر = فترة حرة
+    $('rdFrom').onchange = $('rdTo').onchange = () => { if (['week', 'month'].includes($('rdPeriod').value)) $('rdPeriod').value = 'range'; load(); };
+    $('rdFrom').value = $('rdTo').value = today();
     loadRiders().then(loadRuns).catch(err => Swal.fire('خطأ', err.message, 'error'));
 })();
 </script>

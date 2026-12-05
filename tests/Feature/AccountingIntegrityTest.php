@@ -55,6 +55,102 @@ class AccountingIntegrityTest extends TestCase
         ], $overrides);
     }
 
+    /** مرتجع من غير فاتورة: باركود الصنف أو الميزان في بحث الأرشيف يجيب الفواتير اللي فيها الصنف (نفس الوزن فوق) */
+    public function test_archive_finds_invoices_by_item_or_scale_barcode(): void
+    {
+        $pepper = DB::table('items')->insertGetId(['uuid' => (string) Str::uuid(), 'name' => 'فلفل اسود', 'barcode' => '000405', 'unit' => 'كيلو', 'qty' => 5,
+            'last_buy_price' => 100, 'avg_cost' => 100, 'retail_price' => 200, 'created_at' => now(), 'updated_at' => now()]);
+        $w = fn ($q) => ['itemId' => $pepper, 'name' => 'فلفل اسود', 'barcode' => '000405', 'price' => 200, 'quantity' => $q, 'quantityType' => 'weight', 'total' => round($q * 200, 2)];
+        $u = $this->as(['pos.sales', 'orders.view']);
+        $u->postJson('/api/pos/invoices/store', $this->sale([], $w(0.5)))->assertOk();
+        $u->postJson('/api/pos/invoices/store', $this->sale([], $w(0.25)))->assertOk();
+        $u->postJson('/api/pos/invoices/store', $this->sale())->assertOk();
+        $d = $u->getJson('/api/orders/archive?item=2000405002509')->assertOk()->json();
+        $this->assertSame('فلفل اسود', $d['item_match']['name']);
+        $this->assertEquals(0.25, $d['item_match']['weight']);
+        $this->assertCount(2, $d['orders']);
+        $this->assertTrue($d['orders'][0]['item_exact'], 'نفس الوزن الأول');
+        $this->assertCount(1, $u->getJson('/api/orders/archive?item=111')->json('orders'));
+        $this->assertNull($u->getJson('/api/orders/archive?item=999999999')->json('item_match'));
+    }
+
+    /** سجل المصروفات بالوردية: مصروف بعد 12 بالليل في وردية فتحت قبلها يظهر في الوردية (والتاريخ لوحده ما بيجيبوش) */
+    public function test_expenses_log_by_shift_spans_midnight(): void
+    {
+        $this->travelTo(now()->setTime(23, 0));
+        DB::table('pos_shifts')->where('id', $this->shiftId)->update(['started_at' => now()->subHour()]);
+        $save = fn ($item) => $this->as(['*'], 'system_admin')->postJson('/api/expenses/save', ['date' => now()->toDateString(), 'accountName' => 'مصروفات تشغيل', 'departmentName' => 'عام', 'itemName' => $item, 'amount' => 10, 'source' => 'الدرج'])->assertOk();
+        $save('قبل 12');
+        $day = now()->toDateString();
+        $this->travelTo(now()->addMinutes(90)); // 12:30 بالليل، الوردية لسه مفتوحة
+        $save('بعد 12');
+        $d = $this->as(['*'], 'system_admin')->getJson('/api/expenses/bootstrap?shift=open')->assertOk()->json();
+        $this->assertSame((int) $this->shiftId, $d['shift']['id']);
+        $this->assertEqualsCanonicalizing(['قبل 12', 'بعد 12'], array_column($d['initialExpenses'], 'itemName'));
+        $this->assertSame(['قبل 12'], array_column($this->as(['*'], 'system_admin')->getJson("/api/expenses/bootstrap?from=$day")->json('initialExpenses'), 'itemName'));
+        DB::table('pos_shifts')->update(['status' => 'closed', 'ended_at' => now()]);
+        $this->assertNull($this->as(['*'], 'system_admin')->getJson('/api/expenses/bootstrap?shift=open')->json('shift'));
+        $this->assertCount(2, $this->as(['*'], 'system_admin')->getJson('/api/expenses/bootstrap?shift=' . $this->shiftId)->json('initialExpenses'));
+    }
+
+    /** سعر دايم لعميل: بيتحفظ بصلاحية، السيرفر يقبله للعميل ده بس، وبيتحرك بنسبة تغيير السعر العادي، وتحذير لو أقل من التكلفة */
+    public function test_customer_special_price_is_kept_follows_price_changes_and_warns_below_cost(): void
+    {
+        \App\Support\SystemSettings::putMany(['customer_prices_enabled' => true]);
+        $other = DB::table('customers')->insertGetId(['uuid' => (string) Str::uuid(), 'code' => '002', 'name' => 'محمد', 'phone1' => '011', 'balance' => 0, 'balance_type' => 'debit', 'created_at' => now(), 'updated_at' => now()]);
+        $body = ['customer_id' => $this->customerId, 'item_id' => $this->itemId, 'factor' => 1, 'price' => 45];
+        $this->as(['pos.sales'])->postJson('/api/pos/customer-prices', $body)->assertForbidden(); // من غير صلاحية تعديل السعر
+        $this->as(['pos.sales', 'pos.edit_price'])->postJson('/api/pos/customer-prices', $body)->assertOk();
+        $line = ['price' => 45, 'quantity' => 2, 'total' => 90];
+        $this->as(['pos.sales'])->postJson('/api/pos/invoices/store', $this->sale(['customerId' => $this->customerId, 'customerName' => 'عميل آجل'], $line))->assertOk(); // عميله: مقبول من غير صلاحية
+        $this->as(['pos.sales'])->postJson('/api/pos/invoices/store', $this->sale(['customerId' => $other, 'customerName' => 'محمد'], $line))->assertForbidden(); // عميل تاني: لأ
+        DB::table('items')->where('id', $this->itemId)->update(['retail_price' => 60]); // السعر العادي زاد 20% ← سعره 54
+        $p = $this->as(['pos.sales'])->getJson('/api/pos/customer-prices?customer=' . $this->customerId)->json('prices.0');
+        $this->assertEquals([54, 60, false], [$p['price'], $p['normal'], $p['below']]);
+        DB::table('items')->where('id', $this->itemId)->update(['avg_cost' => 56]);
+        $low = $this->as(['purchases.manage'])->getJson('/api/pos/customer-prices/below-cost?items=' . $this->itemId)->json('rows');
+        $this->assertSame('عميل آجل', $low[0]['customer']);
+        \App\Support\SystemSettings::putMany(['customer_prices_enabled' => false]); // الميزة اتقفلت ← السعر الخاص ما يتقبلش
+        $this->as(['pos.sales'])->postJson('/api/pos/invoices/store', $this->sale(['customerId' => $this->customerId, 'customerName' => 'عميل آجل'], ['price' => 54, 'quantity' => 1, 'total' => 54]))->assertForbidden();
+    }
+
+    /** عميل ومورد = نفس الشخص: ربط بالمدير، صافي واحد، كشف موحّد آخره = الصافي، مقاصة ما بتغيرش الصافي، والحذف ممنوع وهو مربوط */
+    public function test_customer_supplier_link_nets_balances_statement_and_settlement(): void
+    {
+        \App\Support\SystemSettings::putMany(['party_link_enabled' => true]);
+        DB::table('customers')->where('id', $this->customerId)->update(['phone1' => '01012345678']);
+        $mgr = fn () => $this->as(['*'], 'system_admin');
+        $mgr()->postJson('/api/pos/invoices/store', $this->sale(['customerId' => $this->customerId, 'customerName' => 'عميل آجل', 'paymentType' => 'credit', 'paidAmount' => 0, 'dueAmount' => 100]))->assertOk(); // عليه 100
+        $acc = $mgr()->getJson("/api/customers/{$this->customerId}/account-details")->assertOk()->json();
+        $this->assertEquals([100, 100], [$acc['summary']['balance'], $acc['ledger']['balance']], 'كشف حساب العميل: آخر رصيد = رصيد العميل');
+        $sid = $mgr()->postJson('/api/suppliers/save', ['contact' => 'أحمد للتوريدات', 'phone' => '01012345678', 'openingBalance' => 300, 'balanceType' => 'credit'])->assertOk()->json('supplier.id'); // ليه 300
+
+        $d = $mgr()->getJson('/api/customers/party-links?suggest=1')->assertOk()->json();
+        $this->assertSame([$this->customerId, (int) $sid], [$d['suggestions'][0]['customer']['id'], $d['suggestions'][0]['supplier']['id']], 'نفس التليفون = اقتراح');
+        $this->as(['customers.manage'])->postJson('/api/customers/party-links', ['customer_id' => $this->customerId, 'supplier_id' => $sid])->assertForbidden();
+        $l = $mgr()->postJson('/api/customers/party-links', ['customer_id' => $this->customerId, 'supplier_id' => $sid])->assertOk()->json('link');
+        $this->assertEquals([100, 300, -200], [$l['customer']['balance'], $l['supplier']['balance'], $l['net']]);
+        $mgr()->postJson('/api/customers/party-links', ['customer_id' => $this->customerId, 'supplier_id' => $sid])->assertStatus(422); // مربوط خلاص
+
+        $st = $mgr()->getJson('/customers/party-statement?customer=' . $this->customerId)->assertOk()->json();
+        $this->assertEquals(-200, $st['net'], 'آخر رصيد في الكشف = الصافي');
+
+        $s = $mgr()->postJson("/api/customers/party-links/{$l['id']}/settle")->assertOk()->json('link'); // مقاصة 100
+        $this->assertEquals([0, 200, -200], [$s['customer']['balance'], $s['supplier']['balance'], $s['net']]);
+        $this->assertEquals(-200, $mgr()->getJson('/customers/party-statement?customer=' . $this->customerId)->json('net'));
+        $mgr()->postJson("/api/customers/party-links/{$l['id']}/settle")->assertStatus(422); // مفيش حاجة تتقاص تاني
+
+        $mgr()->postJson("/api/customers/{$this->customerId}/toggle-delete")->assertStatus(422);
+        $mgr()->deleteJson("/api/suppliers/{$sid}")->assertStatus(422);
+        $mgr()->deleteJson("/api/customers/party-links/{$l['id']}")->assertOk();
+        $this->assertSame(0, DB::table('party_links')->count());
+
+        // إضافة جديدة "عميل ومورد (حساب واحد)"
+        $cid = $mgr()->postJson('/api/customers/save', ['name' => 'حسن', 'phone1' => '01100000000', 'alsoSupplier' => true])->assertOk()->json('customer.id');
+        $this->assertNotNull($link = \App\Support\PartyLink::forCustomer((int) $cid));
+        $this->assertSame('حسن', DB::table('suppliers')->find($link->supplier_id)->company);
+    }
+
     public function test_money_allocation_always_sums_exactly(): void
     {
         $parts = Money::allocate(-1000, [3333, 3333, 3334]);
@@ -134,7 +230,8 @@ class AccountingIntegrityTest extends TestCase
 
     public function test_cancel_needs_manager_reason_and_reverses_stock_and_customer_balance(): void
     {
-        $this->as(['pos.sales'])->postJson('/api/pos/invoices/store', $this->sale(['customerId' => $this->customerId, 'customerName' => 'عميل آجل', 'paidAmount' => 30, 'dueAmount' => 70]))->assertOk();
+        $this->as(['pos.sales'])->postJson('/api/pos/invoices/store', $this->sale(['customerId' => $this->customerId, 'customerName' => 'عميل آجل', 'paidAmount' => 30, 'dueAmount' => 70]))->assertForbidden(); // من غير صلاحية البيع آجل
+        $this->as(['pos.sales', 'pos.credit'])->postJson('/api/pos/invoices/store', $this->sale(['customerId' => $this->customerId, 'customerName' => 'عميل آجل', 'paidAmount' => 30, 'dueAmount' => 70]))->assertOk();
         $this->assertDatabaseHas('customers', ['id' => $this->customerId, 'balance' => 70]);
         $invoiceId = DB::table('sales_invoices')->value('id');
 
@@ -152,7 +249,7 @@ class AccountingIntegrityTest extends TestCase
 
     public function test_customer_balance_stays_consistent_after_credit_sale_return_and_cancel(): void
     {
-        $this->as(['pos.sales', 'pos.returns', 'orders.delete', 'customers.manage'])
+        $this->as(['pos.sales', 'pos.credit', 'pos.returns', 'orders.delete', 'customers.manage'])
             ->postJson('/api/pos/invoices/store', $this->sale(['customerId' => $this->customerId, 'customerName' => 'عميل آجل', 'paidAmount' => 0, 'dueAmount' => 100]))->assertOk();
         $lineId = DB::table('sales_invoice_items')->value('id');
         $this->as(['pos.returns'])->postJson('/api/returns/partial/save', ['invoiceNumber' => '1', 'items' => [['id' => $lineId, 'quantity' => 1]]])->assertOk();
@@ -244,5 +341,19 @@ class AccountingIntegrityTest extends TestCase
             ->assertJsonPath('totals.cancelledTotal', 100)
             ->assertJsonPath('totals.netShift', 100)
             ->assertJsonPath('expectedDrawer', 100);
+    }
+
+    /** أرشيف الطلبات: التكلفة والربح بعد المرتجع على اللي اتباع فعلاً (الفاتورة 100 بتكلفة 80، مرتجع نص بقيمة 50 وتكلفة 40 ← ربح 10 مش −30) */
+    public function test_archive_profit_for_returned_invoice_uses_net_cost(): void
+    {
+        $this->as(["pos.sales"])->postJson("/api/pos/invoices/store", $this->sale())->assertOk();
+        $lineId = DB::table("sales_invoice_items")->value("id");
+        $this->as(["pos.returns"])->postJson("/api/returns/partial/save", ["invoiceNumber" => "1", "items" => [["id" => $lineId, "quantity" => 1]]])->assertOk();
+        $o = $this->as(["orders.archive", "pos.cost"])->getJson("/api/orders/archive?shift_scope=all")->assertOk()->json("orders.0");
+        $returned = (float) $o["returnsValue"]; $cost = (float) $o["cost"];
+        $this->assertGreaterThan(0, $returned);
+        $this->assertEquals((float) DB::table("sales_returns")->value("cost_total"), (float) DB::table("sales_invoices")->value("cost_total") - $cost, "التكلفة المعروضة = الأصلية − تكلفة المرتجع");
+        $gross = (float) $o["grossTotal"] + (float) $o["service"] - (float) $o["invoiceDiscount"] + (float) $o["rounding"];
+        $this->assertEquals((float) DB::table("sales_invoices")->value("profit_total"), round(($gross - $returned) - $cost, 2), "ربح الأرشيف = ربح الفاتورة بعد المرتجع");
     }
 }
