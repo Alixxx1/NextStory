@@ -117,7 +117,7 @@ const NSStore = (() => {
         const open = t.closest('[data-open]');
         if (open) { $(open.dataset.open).hidden = false; body.style.overflow = 'hidden'; }
         if (t.closest('[data-close]') || t.classList.contains('drawer')) { document.querySelectorAll('.drawer').forEach(d => d.hidden = true); body.style.overflow = ''; }
-        if (t.closest('[data-toggle-search]')) { const h = document.querySelector('.sh'); h.classList.toggle('searching'); if (h.classList.contains('searching')) h.querySelector('.search input').focus(); }
+        if (t.closest('[data-toggle-search]') || (t.matches('.sh.searching .search'))) { const h = document.querySelector('.sh'), on = h.classList.toggle('searching'), i = h.querySelector('.search input'); body.classList.toggle('s-open', on); on ? i.focus() : i.blur(); }
         if (t.closest('[data-totop]')) scrollTo(0, 0);
         const rail = t.closest('[data-rail]');
         if (rail) { const box = rail.closest('.sec').querySelector('[data-rail-box]'); box.scrollBy({ left: -rail.dataset.rail * box.clientWidth * 0.8 }); }
@@ -135,20 +135,39 @@ const NSStore = (() => {
         const close = () => { box.hidden = true; k = -1; };
         const links = () => [...box.querySelectorAll('a')];
         const mark = () => links().forEach((a, j) => a.classList.toggle('on', j === k));
+        /* فهرس الأصناف بيتحمّل أول ما البحث يتفتح، وبعدها الاقتراحات من التليفون نفسه مع كل حرف (الأرقام/الباركود من السيرفر) */
+        let idx = null, loading = null;
+        const AR = { 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ة': 'ه', 'ى': 'ي', 'ئ': 'ي', 'ؤ': 'و', 'ـ': '' };
+        const norm = v => v.replace(/[ً-ْٰ]/g, '').replace(/[أإآٱةىئؤـ]/g, c => AR[c]).toLowerCase();
+        const loadIdx = () => loading || (loading = fetch('/search-index').then(r => r.ok ? r.json() : Promise.reject()).then(d => { idx = d.items; inp.value.trim() && inp.dispatchEvent(new Event('input')); }).catch(() => { loading = null; }));
+        const local = q => {
+            const ws = norm(q).split(/\s+/).filter(Boolean), nq = ws.join(' ');
+            const found = idx.filter(i => ws.every(w => i.n.includes(w))).sort((a, b) => b.n.startsWith(ws[0]) - a.n.startsWith(ws[0]) || b.ok - a.ok);
+            const items = found.slice(0, 8), all = [...new Set(idx.map(i => i.cat).filter(Boolean))];
+            const cats = all.filter(c => norm(c).includes(nq)).slice(0, 3);
+            const cs = [...new Set(items.map(i => i.cat).filter(Boolean).concat(cats))].slice(0, 3);
+            const similar = idx.filter(i => i.ok && cs.includes(i.cat) && !items.includes(i)).sort(() => Math.random() - .5).slice(0, 6);
+            return { cats, items, similar };
+        };
+        inp.addEventListener('focus', loadIdx, { once: true });
         inp.addEventListener('input', () => {
             clearTimeout(t); const q = inp.value.trim(); if (!q) return close();
+            if (idx && !/^\d+$/.test(q)) return show(local(q), q);
             t = setTimeout(async () => {
                 ctl && ctl.abort(); ctl = new AbortController();
                 const d = await fetch('/suggest?q=' + encodeURIComponent(q), { signal: ctl.signal }).then(r => r.json()).catch(() => null);
                 if (!d || q !== inp.value.trim()) return;
+                show(d, q);
+            }, 120);
+        });
+        function show(d, q) {
                 const all = '/products?q=' + encodeURIComponent(q);
                 box.innerHTML = (d.cats.length ? `<div class="sg-cats">${d.cats.map(c => `<a href="/c/${encodeURIComponent(c)}"><i class="fa-solid fa-layer-group"></i> ${esc(c)}</a>`).join('')}</div>` : '')
                     + (d.items.length ? d.items.map(i => `<a href="/p/${i.id}" class="sg-i"><span class="sg-im"><i class="fa-solid fa-leaf"></i>${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy">` : ''}</span><span class="sg-n">${esc(i.name)}<small>${i.weight ? 'سعر ال' + esc(i.unit) : esc(i.unit)}</small></span><b>${fmt(i.price)} ج.م${i.old ? `<s>${fmt(i.old)}</s>` : ''}</b></a>`).join('')
                         + `<a href="${all}" class="sg-all">كل النتايج عن "${esc(q)}"</a>` : `<p class="sg-none">مفيش منتج بالاسم ده، جرّب كلمة تانية.</p>`)
                     + (d.similar && d.similar.length ? `<div class="sg-sim"><h6>منتجات مشابهة</h6><div>${d.similar.map(i => `<a href="/p/${i.id}"><span class="sg-im"><i class="fa-solid fa-leaf"></i>${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy">` : ''}</span><span>${esc(i.name)}</span><b>${fmt(i.price)} ج.م</b></a>`).join('')}</div></div>` : '');
                 k = -1; box.hidden = false;
-            }, 140);
-        });
+        }
         inp.addEventListener('keydown', e => {
             if (box.hidden) return; const l = links();
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); k = (k + 1 + (e.key === 'ArrowDown' ? 1 : l.length) + l.length + 1) % (l.length + 1) - 1; mark(); }
@@ -198,7 +217,7 @@ const NSStore = (() => {
     let navId = 0;
     async function nav(url, push) {
         const u = new URL(url, location.href), id = ++navId;
-        document.querySelectorAll('.drawer').forEach(d => d.hidden = true); body.style.overflow = ''; document.querySelector('.sh').classList.remove('searching');
+        document.querySelectorAll('.drawer').forEach(d => d.hidden = true); body.style.overflow = ''; document.querySelector('.sh').classList.remove('searching'); body.classList.remove('s-open');
         bar.className = 'nbar run';
         const prev = main.innerHTML, y = scrollY;
         const slow = setTimeout(() => { if (id === navId) { main.innerHTML = skeleton(u.pathname); scrollTo(0, 0); } }, 180);

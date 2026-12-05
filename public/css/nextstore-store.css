@@ -40,7 +40,7 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; line-height: 1.35; }
 .search button { border: 0; background: none; width: 50px; color: var(--mut); font-size: 16px; }
 .sh-cart { display: flex; align-items: center; gap: 8px; font-weight: 500; flex: none; }
 .sh-cart .ib { background: var(--gl); color: var(--g); }
-.sh-menu, .sh-sbtn { display: none; }
+.sh-menu, .sh-sbtn, .s-back { display: none; }
 .sh-nav { border-top: 1px solid var(--ln); }
 .sh-nav .wrap { display: flex; align-items: center; gap: 4px; height: 52px; }
 .sh-nav .wrap > a, .dd-btn { height: 52px; display: inline-flex; align-items: center; gap: 7px; padding: 0 14px; font-weight: 500; border: 0; background: none; border-bottom: 2px solid transparent; }
@@ -315,8 +315,15 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; line-height: 1.35; }
     .sh-menu, .sh-sbtn { display: inline-grid; background: none; }
     .brand { margin-inline-end: auto; }
     .brand img { height: 40px; }
-    .search { display: none; position: absolute; inset-inline: 12px; top: 62px; max-width: none; background: #fff; border-color: var(--g); box-shadow: 0 8px 20px rgba(15, 23, 42, .1); }
-    .sh.searching .search { display: flex; }
+    /* البحث على الموبايل: شاشة فوق الصفحة (الخانة ثابتة فوق، والاقتراحات تحتها) فالمؤشر ما يطلعش في الصفحة */
+    .search { display: none; position: fixed; top: 0; inset-inline: 0; height: 64px; max-width: none; margin: 0; padding: 9px 8px; gap: 4px; border: 0; border-radius: 0; background: #fff; box-shadow: 0 1px 0 var(--ln); z-index: 95; align-items: center; }
+    .sh.searching .search { display: flex; animation: sIn .18s ease-out; }
+    .search::after { content: ''; position: fixed; top: 64px; inset-inline: 0; bottom: 0; background: rgba(15, 23, 42, .4); z-index: -1; animation: sFade .2s; }
+    .search input { height: 46px; background: var(--bg); border-radius: 10px; }
+    .search .s-back { display: grid; place-items: center; width: 42px; color: var(--ink, #1e293b); }
+    body.s-open { overflow: hidden; }
+    @keyframes sIn { from { transform: translateY(-100%); } }
+    @keyframes sFade { from { opacity: 0; } }
     .sh-cart-t, .sh-nav { display: none; }
     .grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
     .grid-wide { grid-template-columns: 1fr; gap: 10px; }
@@ -384,9 +391,11 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; line-height: 1.35; }
 .nbar.run { opacity: 1; animation: nrun 8s cubic-bezier(.1, .7, .2, 1) forwards; }
 .nbar.done { opacity: 0; transform: scaleX(1); transition: opacity .3s .15s, transform .15s; }
 @keyframes nrun { from { transform: scaleX(0); } to { transform: scaleX(.92); } }
-.sk, .pc-img, .cat, .ln-img, .pd-img, .slide { background-image: linear-gradient(90deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%); background-size: 250% 100%; animation: shine 1.3s linear infinite; }
-.sk { display: block; background-color: #e7eaee; border-radius: 8px; }
-.pc-img, .ln-img, .slide { background-color: #f1f3f5; }
+.sk, .pc-img, .cat, .ln-img, .pd-img, .slide { background-image: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, .8) 45%, rgba(255, 255, 255, .8) 55%, transparent 75%); background-size: 250% 100%; animation: shine 1.2s linear infinite; }
+.sk { display: block; background-color: #e3e7ec; border-radius: 8px; }
+.pc-img, .ln-img, .slide { background-color: #e3e7ec; }
+.pc:has(.pc-img img:not(.ok)) .pc-name, .pc:has(.pc-img img:not(.ok)) .price { color: transparent; background: #e3e7ec linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, .8) 50%, transparent 75%) 0 0 / 250% 100%; border-radius: 6px; animation: shine 1.2s linear infinite; }
+.pc:has(.pc-img img:not(.ok)) .price * { visibility: hidden; }
 .pc-img:has(img.ok), .cat:has(img.ok), .ln-img:has(img.ok), .pd-img:has(img.ok), .slide:has(img.ok), .pc-img:has(.ph), .cat:has(.ph) { animation: none; background-image: none; }
 .pc-img:has(img.ok), .ln-img:has(img.ok), .slide:has(img.ok) { background-color: #fff; }
 @keyframes shine { from { background-position: 125% 0; } to { background-position: -125% 0; } }
@@ -514,7 +523,7 @@ tr.added td { background: #fffbeb; } .tag { display: inline-block; margin-inline
 .sugg b { color: var(--g); white-space: nowrap; font-size: 15px; } .sugg b s { display: block; color: var(--mut); font-weight: 400; font-size: 12px; text-align: end; }
 .sg-all { justify-content: center; color: var(--g) !important; font-weight: 600; border-top: 1px solid var(--ln); border-radius: 0 0 8px 8px !important; margin-top: 4px; }
 .sg-none { margin: 0; padding: 14px; color: var(--mut); text-align: center; }
-@media (max-width: 860px) { .sugg { position: fixed; top: 150px; inset-inline: 12px; max-height: calc(100vh - 230px); } }
+@media (max-width: 860px) { .sugg { position: fixed; top: 64px; bottom: 0; inset-inline: 0; max-height: none; border: 0; border-radius: 0; box-shadow: none; padding-bottom: 20px; } }
 .sg-im { position: relative; } .sugg .sg-im img { position: absolute; inset: 0; background: #fff; } .sugg .sg-im img.bad { display: none; }
 /* طلباتي السابقة */
 .my-orders { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }

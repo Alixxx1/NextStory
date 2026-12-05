@@ -21,4 +21,5 @@
         @if ($page < $pages)<a href="{{ $link($page + 1) }}" aria-label="التالي"><i class="fa-solid fa-chevron-left"></i></a>@endif
     </nav>
 @endif
+@include('store._more', ['skip' => $items->pluck('id')->merge($similar->pluck('id'))->all(), 'moreCat' => $category])
 @endsection

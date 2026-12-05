@@ -406,6 +406,9 @@ class WebStoreTest extends TestCase
         $this->get($this->shop('a', '/p/2'))->assertSee('og:type" content="product', false)->assertSee('"@type":"Product"', false);
         $this->get($this->shop('a', '/robots.txt'))->assertSee('Sitemap: http://shopa.nextstoreapp.com/sitemap.xml')->assertSee('Disallow: /cart');
         $this->get($this->shop('a', '/sitemap.xml'))->assertSee('/p/1')->assertSee('/p/2')->assertDontSee('/p/3');
+        $ix = $this->getJson($this->shop('a', '/search-index'))->assertOk()->json('items');
+        $this->assertEqualsCanonicalizing(['رز', 'بن', 'خلصان', 'ملح'], array_column($ix, 'name')); // المنشور بس (مش "سري")
+        $this->assertSame('بقالة', $ix[0]['cat']);
         $this->getJson($this->shop('a', '/manifest.webmanifest'))->assertJsonPath('name', 'متجر shopa')->assertJsonPath('display', 'standalone');
         $this->assertSame([1.0, 0.25, 0.05], [WebShop::showQty(20, .05), WebShop::showQty(100, .05), WebShop::showQty(1000, .05)]);
         $this->get($this->shop('a', '/products'))->assertSee('20.00 <i>ج.م</i></b><em>كيلو', false);

@@ -47,6 +47,7 @@ Route::domain('{shop}.' . config('license.store_domain'))->middleware('webshop')
     Route::get('/support', [\App\Http\Controllers\Store\ShopController::class, 'support'])->name('support');
     Route::post('/support', [\App\Http\Controllers\Store\ShopController::class, 'supportSend'])->middleware('throttle:6,1');
     Route::get('/storage/{path}', [\App\Http\Controllers\StorageFileController::class, 'show'])->where('path', 'web/.*');
+    Route::get('/search-index', [\App\Http\Controllers\Store\ShopController::class, 'searchIndex'])->middleware('throttle:30,1');
     Route::get('/robots.txt', [\App\Http\Controllers\Store\ShopController::class, 'robots']);
     Route::get('/sitemap.xml', [\App\Http\Controllers\Store\ShopController::class, 'sitemap'])->middleware('throttle:20,1');
     Route::get('/manifest.webmanifest', [\App\Http\Controllers\Store\ShopController::class, 'manifest']);

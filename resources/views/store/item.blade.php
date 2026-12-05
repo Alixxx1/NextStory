@@ -29,6 +29,5 @@
 </section>
 @if ($more->count())<section class="sec"><div class="sec-h"><h2>منتجات من نفس القسم</h2>@if ($it['category'])<a href="/c/{{ rawurlencode($it['category']) }}" class="more">عرض الكل <i class="fa-solid fa-arrow-left"></i></a>@endif</div>
     <div class="grid rail">@foreach ($more as $it)@include('store._card')@endforeach</div></section>@endif
-@if ($cats->count())<section class="sec"><div class="sec-h"><h2>استكشف الأقسام</h2></div>
-    <div class="cats mini">@foreach ($cats as $c)<a href="/c/{{ rawurlencode($c->name) }}" class="cat">@if ($c->image)<img src="{{ $c->image }}" alt="" loading="lazy">@else<span class="ph">{{ mb_substr($c->name, 0, 1) }}</span>@endif<b>{{ $c->name }}</b></a>@endforeach</div></section>@endif
+@include('store._more', ['skip' => $more->pluck('id')->push((int) request()->route('id'))->all()])
 @endsection

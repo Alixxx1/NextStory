@@ -46,6 +46,15 @@ class ShopController extends Controller
         return response()->json(['cats' => $cats, 'items' => $items, 'similar' => $this->similar($shop, $items, $cats, 6)]);
     }
 
+    /** فهرس البحث على التليفون: أسماء الأصناف المنشورة (لحد 6000) فالاقتراحات بتطلع مع كل حرف من غير ما تستنى السيرفر */
+    public function searchIndex()
+    {
+        $shop = WebShop::current(); $set = WebShop::settings($shop);
+        $items = WebShop::items($shop)->orderByDesc('i.qty')->limit(6000)->get()->map(fn ($r) => ['n' => WebShop::norm((string) $r->name), 'cat' => $r->category]
+            + array_intersect_key($c = WebShop::card($r, $set), array_flip(['id', 'name', 'unit', 'weight', 'price', 'old', 'image'])) + ['ok' => $c['available']]);
+        return response()->json(['items' => $items])->header('Cache-Control', 'private, max-age=300');
+    }
+
     /** منتجات مشابهة: من أقسام اللي اتلقى (أو القسم المطابق) ومش منهم */
     private function similar(object $shop, $found, $cats, int $n)
     {
@@ -81,7 +90,7 @@ class ShopController extends Controller
         $row = WebShop::items($shop)->where('i.local_id', $id)->first() ?? abort(404);
         $it = WebShop::card($row, WebShop::settings($shop));
         $more = $it['category'] ? $this->cards(WebShop::items($shop)->where(DB::raw(WebShop::CAT), $it['category'])->where('i.local_id', '!=', $id)->inRandomOrder(), 10) : collect();
-        return view('store.item', ['it' => $it, 'more' => $more, 'cats' => WebShop::categories($shop)->take(8)]);
+        return view('store.item', ['it' => $it, 'more' => $more]);
     }
 
     public function cart()

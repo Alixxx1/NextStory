@@ -266,6 +266,17 @@ class WebShop
             'min' => $m = $w ? max(0.05, (float) $set['weight_step']) : null, 'show' => $w ? self::showQty($price, $m) : null];
     }
 
+    /** اقتراحات آخر الصفحة (عشان الزبون يفضل يتنقّل): أقوى العروض + أصناف متوفرة بصورة من أقسام تانية + الأقسام التانية، من غير اللي ظاهر في الصفحة */
+    public static function more(object $shop, array $skip = [], ?string $cat = null): array
+    {
+        $set = self::settings($shop); $card = fn ($r) => self::card($r, $set);
+        $offers = self::items($shop)->whereRaw('i.online_price IS NOT NULL AND i.online_price < i.retail_price')->whereNotIn('i.local_id', $skip)
+            ->orderByRaw('(i.retail_price - i.online_price) / i.retail_price DESC')->limit(8)->get()->map($card);
+        $picks = self::items($shop)->where('i.qty', '>', 0)->whereNotNull('w.image')->whereNotIn('i.local_id', array_merge($skip, $offers->pluck('id')->all()))
+            ->when($cat !== null, fn ($q) => $q->where(DB::raw(self::CAT), '!=', $cat))->inRandomOrder()->limit(8)->get()->map($card);
+        return ['offers' => $offers, 'picks' => $picks, 'cats' => self::categories($shop)->reject(fn ($c) => $c->name === $cat)->take(8)->values()];
+    }
+
     /** الوزن اللي بيتعرض على الكارت: أكبر وزن سعره 30 جنيه بالكتير (الرخيص بيظهر بالكيلو)، وإلا أقل كمية */
     public static function showQty(float $price, float $min): float
     {

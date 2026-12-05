@@ -41,4 +41,5 @@
 </div>
 <div class="mbar" id="mbar" hidden><div><small>الإجمالي</small><b id="mTotal">0.00</b></div><button class="btn" form="orderForm">تأكيد الطلب</button></div>
 <div class="empty big" id="cartEmpty" hidden><i class="fa-solid fa-basket-shopping"></i><b>السلة فاضية</b><span>ضيف منتجات وارجع هنا عشان تأكّد الطلب.</span><a href="/products" class="btn">ابدأ التسوق</a></div>
+@include('store._more')
 @endsection

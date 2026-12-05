@@ -22,4 +22,5 @@
             <a href="/" class="btn ghost wide">رجوع للتسوق</a></div>
     </div>
 </section>
+@include('store._more')
 @endsection

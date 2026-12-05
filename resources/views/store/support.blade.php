@@ -21,4 +21,5 @@
         <button class="btn wide big">ابعت للمحل</button>
     </form>
 </div>
+@include('store._more')
 @endsection

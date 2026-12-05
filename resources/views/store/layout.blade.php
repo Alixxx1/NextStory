@@ -23,19 +23,25 @@
         'logo' => $abs($icon), 'image' => $abs(\App\Support\WebBrand::url($shop, 'og')), 'telephone' => $shop->phone ?: $shop->whatsapp,
         'address' => $shop->address ? ['@type' => 'PostalAddress', 'streetAddress' => $shop->address, 'addressCountry' => 'EG'] : null]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
     @stack('ld')
-    <link rel="stylesheet" href="/vendor/fonts/fonts.css">
-    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
-    <link rel="stylesheet" href="/css/nextstore-store.css?v={{ filemtime(public_path('css/nextstore-store.css')) }}">
-    <style>:root{--g:{{ $color }}}</style>
+    {{-- شاشة التحميل: بتترسم قبل ملفات الشكل (اللي بقت في أول body) فمفيش صفحة بيضا والنت بطيء، وبتظهر بس لو التحميل أخد أكتر من ربع ثانية --}}
+    <style>#sp{position:fixed;inset:0;z-index:999;background:#fff;display:grid;place-items:center;opacity:0;animation:spIn .25s .25s forwards}#sp.go{opacity:0!important;animation:none;transition:opacity .3s;pointer-events:none}
+    #sp div{position:relative;width:230px;height:230px}#sp .r{position:absolute;inset:0;animation:spR 2.6s linear infinite}#sp .r i{position:absolute;top:50%;left:50%;width:36px;height:36px;margin:-18px;border-radius:50% 45% 55% 50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.45),transparent 45%),var(--c);transform:rotate(var(--a)) translateY(-96px) rotate(calc(var(--a) * -1))}
+    #sp img{position:absolute;inset:50px;width:130px;height:130px;object-fit:contain;animation:spP 1.3s ease-in-out infinite alternate}@keyframes spIn{to{opacity:1}}@keyframes spR{to{transform:rotate(360deg)}}@keyframes spP{to{transform:scale(.9)}}</style>
 </head>
 @php($wa = $shop->whatsapp ? 'https://wa.me/2' . ltrim(preg_replace('/\D/', '', $shop->whatsapp), '2') : null)
 <body data-shop="{{ $shop->slug }}" data-wstep="{{ (float) $set['weight_step'] ?: 0.25 }}">
+<div id="sp" aria-hidden="true"><div><span class="r"><i style="--c:#e0a526;--a:0deg"></i><i style="--c:#b8361e;--a:45deg"></i><i style="--c:#3b2f2a;--a:90deg"></i><i style="--c:#8a5a2b;--a:135deg"></i><i style="--c:#6b8e23;--a:180deg"></i><i style="--c:#c2662d;--a:225deg"></i><i style="--c:#d9c38a;--a:270deg"></i><i style="--c:#7a1f1f;--a:315deg"></i></span>@if ($icon)<img src="{{ $icon }}" alt="">@endif</div></div>
+<script>addEventListener('DOMContentLoaded',()=>Promise.race([document.fonts?document.fonts.ready:0,new Promise(r=>setTimeout(r,1500))]).then(()=>{const e=document.getElementById('sp');e.classList.add('go');setTimeout(()=>e.remove(),400)}))</script>
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+<link rel="stylesheet" href="/css/nextstore-store.css?v={{ filemtime(public_path('css/nextstore-store.css')) }}">
+<style>:root{--g:{{ $color }}}</style>
 @if ($preview)<div class="sp-preview">معاينة: المتجر لسه مش ظاهر للناس</div>@endif
 <header class="sh">
     <div class="wrap sh-top">
         <button class="ib sh-menu" data-open="drawer" aria-label="القائمة"><i class="fa-solid fa-bars"></i></button>
         <a href="/" class="brand">@if ($shop->logo)<img src="/storage/{{ $shop->logo }}" alt="{{ $shop->name }}">@else<span class="brand-i">{{ mb_substr($shop->name, 0, 1) }}</span>@endif<b>{{ $shop->name }}</b></a>
-        <form action="/products" class="search" role="search"><input type="search" name="q" value="{{ $q ?? '' }}" placeholder="ابحث عن منتج…" maxlength="60" autocomplete="off"><button aria-label="بحث"><i class="fa-solid fa-magnifying-glass"></i></button></form>
+        <form action="/products" class="search" role="search"><button type="button" class="s-back" data-toggle-search aria-label="رجوع"><i class="fa-solid fa-arrow-right"></i></button><input type="search" name="q" value="{{ $q ?? '' }}" placeholder="ابحث عن منتج…" maxlength="60" autocomplete="off"><button aria-label="بحث"><i class="fa-solid fa-magnifying-glass"></i></button></form>
         <button class="ib sh-sbtn" data-toggle-search aria-label="بحث"><i class="fa-solid fa-magnifying-glass"></i></button>
         <a href="/cart" class="sh-cart" aria-label="السلة"><span class="ib"><i class="fa-solid fa-basket-shopping"></i><b class="cnt" data-cart-count hidden>0</b></span><span class="sh-cart-t">السلة</span></a>
     </div>
