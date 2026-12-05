@@ -28,6 +28,6 @@
     </div>
 </section>
 @if ($more->count())<section class="sec"><div class="sec-h"><h2>منتجات من نفس القسم</h2>@if ($it['category'])<a href="/c/{{ rawurlencode($it['category']) }}" class="more">عرض الكل <i class="fa-solid fa-arrow-left"></i></a>@endif</div>
-    <div class="grid rail">@foreach ($more as $it)@include('store._card')@endforeach</div></section>@endif
+    <div class="grid">@foreach ($more as $it)@include('store._card')@endforeach</div></section>@endif
 @include('store._more', ['skip' => $more->pluck('id')->push((int) request()->route('id'))->all()])
 @endsection

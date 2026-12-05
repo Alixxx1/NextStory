@@ -616,3 +616,15 @@ main, .sh, .sf { overflow-x: clip; }
 .ghost-pc b + b { width: 60%; }
 .ghost-pc span { height: 30px; border-radius: 8px; background: var(--gl); }
 @media (max-width: 860px) { .hero-art { display: none; } .starter .cats { grid-template-columns: repeat(3, 1fr); } .starter .grid { grid-template-columns: 1fr 1fr; } }
+.feed { min-height: 40px; margin-top: 14px; display: grid; place-items: center; color: var(--mu, #64748b); font-size: 13px; }
+.feed.on::before { content: ''; width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--ln); border-top-color: var(--g); animation: feedSpin .7s linear infinite; }
+@keyframes feedSpin { to { transform: rotate(360deg); } }
+.when { grid-column: 1 / -1; margin: 4px 0 12px; padding: 12px 14px; border: 1px solid #fcd34d; background: #fffbeb; border-radius: 12px; }
+.when.bad { border-color: #dc2626; }
+.when p { margin: 0 0 10px; font-size: 14px; line-height: 1.7; } .when p i, .when-ok i { color: #b45309; margin-inline-end: 4px; }
+.slots { display: flex; flex-wrap: wrap; gap: 8px; }
+.slots label { cursor: pointer; } .slots input { position: absolute; opacity: 0; pointer-events: none; }
+.slots span { display: block; padding: 8px 12px; border: 1px solid var(--ln); border-radius: 10px; background: #fff; font-size: 13px; }
+.slots input:checked + span { border-color: var(--g); background: var(--g); color: #fff; }
+.slots input:focus-visible + span { outline: 2px solid var(--g); outline-offset: 2px; }
+.when-ok { margin: 0 0 12px; font-size: 13px; color: #92400e; }

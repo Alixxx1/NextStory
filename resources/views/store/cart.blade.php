@@ -16,6 +16,9 @@
                 <label class="full">العنوان بالتفصيل<textarea name="address" required maxlength="250" rows="2" placeholder="الشارع، رقم العمارة، الدور، الشقة، علامة مميزة" autocomplete="street-address"></textarea></label>
                 <label class="full">ملاحظة للمحل (اختياري)<input name="note" maxlength="400" placeholder="مثلاً: اتصل قبل ما توصل"></label>
             </div>
+            @if ($dl && !$dl['open'])<div class="when"><p><i class="fa-regular fa-clock"></i> التوصيل {{ $dl['text'] }}، فطلبك هيوصل <b>{{ $dl['day'] }} ({{ $dl['date'] }})</b>. اختار الوقت اللي يناسبك:</p>
+                <div class="slots">@foreach ($dl['slots'] as $k => $t)<label><input type="radio" name="slot" value="{{ $k }}" required><span>{{ $t }}</span></label>@endforeach</div></div>
+            @elseif ($dl)<p class="when-ok"><i class="fa-regular fa-clock"></i> التوصيل {{ $dl['text'] }}</p>@endif
             <input name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
             <div class="box-h pay-h"><h2>طريقة الدفع</h2><small>اختار واحدة</small></div>
             <div class="pays">@foreach ($pays as $k => $p)<label class="pay-o"><input type="radio" name="pay" value="{{ $k }}" @checked($loop->first) data-to="{{ $p['to'] ?? '' }}" data-name="{{ $p['name'] ?? '' }}"><em class="rd"></em><i class="fa-solid fa-{{ ['cash' => 'money-bill-wave', 'instapay' => 'building-columns', 'wallet' => 'mobile-screen'][$k] }}"></i><span><b>{{ $p['label'] }}</b><small>{{ $k === 'cash' ? 'كاش لما الطلب يوصلك' : (($p['name'] ?? '') !== '' ? 'باسم ' . $p['name'] : 'حوّل وارفع سكرين التحويل') }}</small></span></label>@endforeach</div>

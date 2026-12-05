@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Support\RemoteOrders;
 use App\Support\WebShop;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -181,6 +182,77 @@ class WebStoreTest extends TestCase
         $this->postJson("/cloud/api/store/orders/$order", ['status' => 'cancelled', 'note' => 'خلص'])->assertOk();
         $this->postJson("/cloud/api/store/orders/$order", ['status' => 'seen'])->assertStatus(422); // اتقفل
         $this->assertSame(['cancelled', 'new'], [DB::table('web_orders')->find($order)->status, DB::table('web_orders')->find($other)->status]);
+    }
+
+    /** التصنيفات من موقع التاجر: القسم من غير صورة مستخبي، تغيير قسم/وحدة صنف واسم القسم بيبان في الموقع على طول ويوصل الكاشير بعملية حسب نسخته */
+    public function test_merchant_fixes_item_categories_units_and_renames_category_down_to_the_cashier(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $this->withoutMiddleware(\App\Http\Middleware\VerifyCsrfToken::class);
+        $mid = DB::table('hq_merchants')->insertGetId(['name' => 'تاجر', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('hq_stores')->where('store_uuid', 'sa')->update(['merchant_id' => $mid, 'tier' => 'cloud_pro', 'status' => 'active', 'app_version' => '1.0.36']);
+        DB::table('cloud_users')->insert(['merchant_id' => $mid, 'name' => 'boss', 'username' => 'boss', 'password' => bcrypt('secret1'), 'role' => 'owner', 'permissions' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('cloud_items')->where('store_uuid', 'sa')->where('local_id', 4)->update(['category' => 'منظفات']);
+        DB::table('web_categories')->insert(['store_uuid' => 'sa', 'name' => 'بقالة', 'image' => 'web/sa/c/x.jpg', 'created_at' => now(), 'updated_at' => now()]);
+        $shop = DB::table('web_shops')->where('store_uuid', 'sa')->first();
+        $this->assertSame(['بقالة'], WebShop::categories($shop)->pluck('name')->all(), 'القسم من غير صورة ما يظهرش في الموقع');
+        $this->assertCount(2, WebShop::categories($shop, true));
+
+        $this->post('/cloud/login', ['username' => 'boss', 'password' => 'secret1']);
+        $this->getJson('/cloud/api/store/cats')->assertOk()->assertJsonCount(2, 'cats');
+        $this->getJson('/cloud/api/store/cats/items?cat=' . urlencode('بقالة'))->assertOk()->assertJsonCount(3, 'items');
+        $this->postJson('/cloud/api/store/cats/item', ['item' => 1, 'category' => 'منظفات', 'unit' => 'كيلو'])->assertOk()->assertSee('1.0.37');
+        $this->assertSame('منظفات', DB::table('web_items')->where('store_uuid', 'sa')->where('local_id', 1)->value('category'));
+        $this->assertSame(['item' => 1, 'unit' => 'كيلو'], json_decode(DB::table('cloud_orders')->where('kind', 'item')->value('payload'), true), 'فرع 1.0.36 بياخد الوحدة بس');
+        $this->postJson('/cloud/api/store/cats/item', ['item' => 99, 'unit' => 'كيلو'])->assertStatus(404);
+
+        DB::table('hq_stores')->where('store_uuid', 'sa')->update(['app_version' => '1.0.37']);
+        $this->postJson('/cloud/api/store/cats/rename', ['from' => 'بقالة', 'to' => 'بقالة وتموين'])->assertOk();
+        $this->assertSame(['بقالة وتموين'], WebShop::categories($shop)->pluck('name')->all(), 'الصورة بتمشي مع الاسم الجديد');
+        $this->postJson('/cloud/api/store/cats/image', ['cat' => 'منظفات', 'file' => \Illuminate\Http\UploadedFile::fake()->image('c.jpg')])->assertOk();
+        $this->assertCount(2, WebShop::categories($shop), 'القسم ظهر بعد الصورة');
+
+        // الكاشير: نفس العمليات على أصناف الفرع
+        $item = \App\Models\Item::create(['name' => 'رز', 'category_id' => \App\Models\Category::create(['name' => 'بقالة'])->id, 'unit' => 'قطعة', 'retail_price' => 40]);
+        foreach (DB::table('cloud_orders')->orderBy('id')->get() as $op) {
+            RemoteOrders::apply(['id' => $op->id, 'kind' => $op->kind, 'payload' => ['item' => $item->id] + json_decode($op->payload, true), 'created_by' => 'boss']);
+        }
+        $this->assertSame(['بقالة وتموين', 'كيلو'], [$item->fresh()->category->name, $item->fresh()->unit]);
+        $this->assertStringContainsString('اتبعت للكاشير', $this->postJson('/cloud/api/store/cats/item', ['item' => 1, 'category' => 'خضار'])->assertOk()->json('message'));
+        $op = DB::table('cloud_orders')->orderByDesc('id')->first();
+        RemoteOrders::apply(['id' => $op->id, 'kind' => 'item', 'payload' => ['item' => $item->id] + json_decode($op->payload, true), 'created_by' => 'boss']);
+        $this->assertSame('خضار', $item->fresh()->category->name, 'قسم جديد بيتعمل في الفرع');
+    }
+
+    /** مواعيد التوصيل: برّه المواعيد العميل بيختار ساعة النهارده (قبل الفتح) أو بكرا، والميعاد بيوصل للفرع في الملاحظة */
+    public function test_order_outside_delivery_hours_picks_a_time_for_the_next_opening(): void
+    {
+        $set = ['hours_on' => true, 'hours_from' => '10:00', 'hours_to' => '23:00'];
+        $at = fn ($t) => WebShop::delivery($set, \Carbon\Carbon::parse("2026-12-05 $t"));
+        $this->assertNull(WebShop::delivery(['hours_on' => false] + $set));
+        $this->assertTrue($at('15:00')['open']);
+        $this->assertSame(['بكرا', 13, '10 – 11 الصبح', '10 الصبح لحد 11 بالليل'], [$at('23:30')['day'], count($at('23:30')['slots']), $at('23:30')['slots'][600], substr($at('23:30')['text'], strlen('من '))]);
+        $this->assertSame(['النهارده', false], [$at('07:00')['day'], $at('07:00')['open']]);
+        $late = ['hours_from' => '14:00', 'hours_to' => '02:00'] + $set; // بعد نص الليل
+        $this->assertTrue(WebShop::delivery($late, \Carbon\Carbon::parse('2026-12-05 01:30'))['open']);
+        $this->assertSame('النهارده', WebShop::delivery($late, \Carbon\Carbon::parse('2026-12-05 03:00'))['day']);
+
+        config(['license.store_enabled' => true]);
+        $this->withoutMiddleware(\App\Http\Middleware\VerifyCsrfToken::class);
+        DB::table('web_shops')->where('store_uuid', 'sa')->update(['settings' => json_encode($set)]);
+        \Carbon\Carbon::setTestNow('2026-12-05 23:30');
+        $post = fn (array $b) => $this->postJson($this->shop('a', '/checkout'), $b + ['name' => 'محمد', 'phone' => '01012345678', 'address' => 'شارع 9 عمارة 4', 'zone' => 'b7', 'items' => [['i' => 1, 'q' => 1]]]);
+        $this->get($this->shop('a', '/cart'))->assertSee('هيوصل')->assertSee('بكرا');
+        $post([])->assertStatus(422)->assertJsonValidationErrors('slot');
+        $post(['slot' => 555])->assertStatus(422);
+        $post(['slot' => 1080, 'note' => 'الدور التالت'])->assertOk();
+        $o = DB::table('web_orders')->latest('id')->first();
+        $this->assertSame('بكرا (الأحد 6/12) 6 – 7 بالليل', $o->deliver_at);
+        $this->assertSame("⏰ ميعاد التوصيل: بكرا (الأحد 6/12) 6 – 7 بالليل\nالدور التالت", WebShop::forBranch($o)['note']);
+        \Carbon\Carbon::setTestNow('2026-12-06 12:00');
+        $post([])->assertOk(); // جوه المواعيد: من غير اختيار
+        $this->assertNull(DB::table('web_orders')->latest('id')->value('deliver_at'));
+        \Carbon\Carbon::setTestNow();
     }
 
     /** الدفع بالتحويل: صورة الوصل إجبارية وبتتحفظ برّه الفولدر العام، التاجر بيشوفها ويأكد، والصورة بتتمسح ويفضل المبلغ ورقم العملية */

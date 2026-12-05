@@ -534,6 +534,11 @@ Route::prefix('cloud')->middleware(['hq', 'throttle:300,1'])->group(function () 
     Route::get('/api/store', [$w, 'data']);
     Route::post('/api/store', [$w, 'save'])->middleware('throttle:60,1');
     Route::post('/api/store/upload', [$w, 'upload'])->middleware('throttle:30,1');
+    Route::get('/api/store/cats', [$w, 'cats']);
+    Route::get('/api/store/cats/items', [$w, 'catItems']);
+    Route::post('/api/store/cats/item', [$w, 'itemFix'])->middleware('throttle:300,1');
+    Route::post('/api/store/cats/rename', [$w, 'catRename'])->middleware('throttle:60,1');
+    Route::post('/api/store/cats/image', [$w, 'catImage'])->middleware('throttle:60,1');
     Route::get('/api/store/orders', [$w, 'webOrders']);
     Route::post('/api/store/orders/{id}', [$w, 'webOrderStatus'])->whereNumber('id')->middleware('throttle:120,1');
     Route::get('/api/store/orders/{id}/receipt', [$w, 'receipt'])->whereNumber('id');

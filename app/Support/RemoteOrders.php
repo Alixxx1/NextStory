@@ -59,7 +59,7 @@ class RemoteOrders
             return ['id' => $id, 'status' => 'done', 'result' => $res];
         }
         if (($o['kind'] ?? '') === 'adjust') return self::adjustApply($id, $p, $o); // تسوية رصيد/حذف صنف: من غير وردية
-        if (in_array($o['kind'] ?? '', ['item', 'safe', 'shift'], true)) return self::manageApply($id, $p, $o); // إدارة الفرع من الموقع: من غير وردية
+        if (in_array($o['kind'] ?? '', ['item', 'safe', 'shift', 'cat'], true)) return self::manageApply($id, $p, $o); // إدارة الفرع من الموقع: من غير وردية
         $shift = DB::table('pos_shifts')->where('status', 'open')->orderByDesc('id')->first();
         if (!$shift) return ['id' => $id, 'status' => 'retry', 'result' => ['message' => 'مفيش وردية مفتوحة في الفرع، الطلب هيتسجل أول ما وردية تتفتح.']];
 
@@ -176,7 +176,7 @@ class RemoteOrders
         $by = 'الموقع: ' . mb_substr((string) ($o['created_by'] ?? 'المالك'), 0, 40);
         session(['pos_user' => ['id' => 0, 'full_name' => $by, 'role' => 'system_admin', 'permissions' => ['*']]]);
         try {
-            $res = DB::transaction(fn () => match ($o['kind']) { 'item' => self::itemOp($p, $by), 'safe' => self::safeOp($p, $by), default => self::shiftOp($p, $by) });
+            $res = DB::transaction(fn () => match ($o['kind']) { 'item' => self::itemOp($p, $by), 'safe' => self::safeOp($p, $by), 'cat' => self::catOp($p, $by), default => self::shiftOp($p, $by) });
         } catch (\Illuminate\Validation\ValidationException $e) {
             $res = ['ok' => false, 'message' => collect($e->errors())->flatten()->first() ?: 'بيانات غير صحيحة.'];
         } catch (\Throwable $e) {
@@ -186,6 +186,27 @@ class RemoteOrders
         }
         DB::table('remote_orders')->insertOrIgnore(['remote_id' => $id, 'kind' => $o['kind'], 'status' => $res['ok'] ? 'done' : 'failed', 'result' => json_encode($res, JSON_UNESCAPED_UNICODE), 'created_by' => mb_substr((string) ($o['created_by'] ?? ''), 0, 60), 'created_at' => now(), 'updated_at' => now()]);
         return ['id' => $id, 'status' => $res['ok'] ? 'done' : 'failed', 'result' => $res];
+    }
+
+    /** القسم بالاسم (أو قسم جديد بنفس الاسم) */
+    private static function category(string $name): \App\Models\Category
+    {
+        $name = mb_substr(trim($name), 0, 120);
+        return \App\Models\Category::where('name', $name)->first() ?? \App\Models\Category::create(['name' => $name]);
+    }
+
+    /** تغيير اسم قسم من الموقع (لو الاسم الجديد موجود الأصناف بتتنقل له)، والأصناف بتتعلّم متغيرة عشان المزامنة ترفع الاسم الجديد */
+    private static function catOp(array $p, string $by): array
+    {
+        $from = trim((string) ($p['from'] ?? '')); $to = mb_substr(trim((string) ($p['to'] ?? '')), 0, 120);
+        if ($from === '' || $to === '') return ['ok' => false, 'message' => 'اسم القسم ناقص.'];
+        $old = \App\Models\Category::where('name', $from)->get();
+        if ($old->isEmpty()) return ['ok' => false, 'message' => "القسم «{$from}» مش موجود في الفرع."];
+        $same = \App\Models\Category::where('name', $to)->whereNotIn('id', $old->pluck('id'))->first();
+        if ($same) { Item::whereIn('category_id', $old->pluck('id'))->update(['category_id' => $same->id, 'updated_at' => now()]); $old->each->delete(); }
+        else { $old->each(fn ($c) => $c->update(['name' => $to])); Item::whereIn('category_id', $old->pluck('id'))->update(['updated_at' => now()]); }
+        SecurityAlert::raise('item_edit_site', "تغيير اسم قسم من الموقع: {$from} ← {$to}", ['بواسطة' => $by], null, null, 'info');
+        return ['ok' => true, 'number' => '', 'total' => 0, 'message' => 'اتغيّر اسم القسم.'];
     }
 
     private static function itemOp(array $p, string $by): array
@@ -199,7 +220,8 @@ class RemoteOrders
             return ['ok' => false, 'message' => "الباركود {$bar} متسجل لصنف تاني في الفرع."];
         }
         if ($item) { // تعديل: الخانات اللي اتبعتت بس، والباقي (العبوات/الضريبة/المتجر...) زي ما هو
-            $old = $item->only(['name', 'barcode', 'retail_price', 'last_buy_price', 'min_stock', 'unit']);
+            $old = $item->only(['name', 'barcode', 'retail_price', 'last_buy_price', 'min_stock', 'unit', 'category_id']);
+            if (trim((string) ($p['category'] ?? '')) !== '') $item->category_id = self::category($p['category'])->id; // من 1.0.37
             $item->fill(array_filter(['name' => $name ?: null, 'barcode' => array_key_exists('barcode', $p) ? $bar : null, 'unit' => $p['unit'] ?? null,
                 'retail_price' => isset($p['price']) ? round((float) $p['price'], 3) : null, 'last_buy_price' => isset($p['cost']) ? round((float) $p['cost'], 3) : null,
                 'min_stock' => isset($p['min']) ? round((float) $p['min'], 3) : null], fn ($v) => $v !== null))->save();

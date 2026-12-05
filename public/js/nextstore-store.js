@@ -197,7 +197,29 @@ const NSStore = (() => {
         body.classList.toggle('has-bar', !!document.querySelector('.pd-buy'));
         redraw = null; sync();
         const co = $('checkout'); if (co) cartPage(+co.dataset.min || 0);
-        orderPage(); addBar();
+        orderPage(); addBar(); feed();
+    }
+    /* كل المنتجات/القسم/البحث: الـ48 اللي بعدهم بيتحمّلوا لوحدهم قبل ما توصل آخر الصفحة، وأرقام الصفحات للي من غير JS وجوجل */
+    let feedObs;
+    function feed() {
+        feedObs?.disconnect();
+        const g = document.querySelector('.grid[data-next]'); if (!g) return;
+        document.querySelector('.pages')?.remove();
+        const s = document.createElement('div'); s.className = 'feed'; g.after(s);
+        let busy = false;
+        const more = async () => {
+            if (busy || !g.dataset.next) return; busy = true; s.classList.add('on');
+            try {
+                const r = await fetch(g.dataset.next, { headers: { 'X-NS-Nav': '1' } }); if (!r.ok) throw 0;
+                g.insertAdjacentHTML('beforeend', await r.text());
+                const n = r.headers.get('X-Next'); g.dataset.next = n ? g.dataset.next.replace(/page=\d+/, 'page=' + n) : '';
+                const sh = document.querySelector('[data-shown]'); if (sh) sh.textContent = g.children.length;
+                sync();
+                if (!n) { feedObs.disconnect(); s.remove(); } else { feedObs.unobserve(s); feedObs.observe(s); } // لو لسه قريب يكمّل
+            } catch { s.textContent = 'النت بطيء، انزل تاني'; }
+            busy = false; s.classList.remove('on');
+        };
+        (feedObs = new IntersectionObserver(e => e[0].isIntersecting && more(), { rootMargin: '900px 0px' })).observe(s);
     }
     /* الصور بتظهر بنعومة فوق خلفية بتلمع لحد ما تحمّل */
     document.addEventListener('load', e => e.target.tagName === 'IMG' && e.target.classList.add('ok'), true);
@@ -349,6 +371,7 @@ const NSStore = (() => {
             const miss = ['name', 'phone', 'zone', 'place', 'address'].filter(k => form[k] && (k !== 'place' || form.place.required) && !String(f[k] || '').trim());
             if (f.phone && !/^01[0125][0-9]{8}$/.test(f.phone)) miss.push('phone');
             if (miss.length) { miss.forEach(k => form[k].classList.add('bad')); form[miss[0]].focus(); return toast(miss[0] === 'phone' && f.phone ? 'رقم الموبايل لازم 11 رقم ويبدأ بـ 01' : 'كمّل بيانات التوصيل', 1); }
+            if (form.querySelector('[name=slot]') && !f.slot) { const w = form.querySelector('.when'); w.classList.add('bad'); w.scrollIntoView({ block: 'center' }); return toast('اختار الوقت اللي يناسبك للتوصيل', 1); }
             f.payer = (f.payer || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
             if (f.pay && f.pay !== 'cash' && !/^01[0125][0-9]{8}$/.test(f.payer)) { form.payer.classList.add('bad'); form.payer.focus(); return toast(f.payer ? 'الرقم لازم 11 رقم ويبدأ بـ 01' : 'اكتب الرقم اللي هتحوّل منه', 1); }
             if (f.pay && f.pay !== 'cash' && !receipt) { $('upBox').classList.add('bad'); $('upBox').scrollIntoView({ block: 'center' }); return toast('ارفع صورة وصل التحويل', 1); }

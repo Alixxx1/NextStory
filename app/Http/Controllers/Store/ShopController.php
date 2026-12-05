@@ -78,9 +78,12 @@ class ShopController extends Controller
             'low' => $base->orderByRaw(self::PRICE . ' ASC'), 'high' => $base->orderByRaw(self::PRICE . ' DESC'),
             'name' => $base->orderBy('i.name'), default => $base->orderByDesc('i.updated_at'),
         };
+        $items = $this->cards($base->orderBy('i.local_id')->offset(($page - 1) * 48), 48);
+        // التحميل مع السكرول: الصفحة اللي بعدها كروت بس
+        if ($r->boolean('part')) return response(view('store._cards', ['items' => $items])->render())->header('X-Next', $page < ceil($total / 48) ? (string) ($page + 1) : '');
         return view('store.list', ['title' => $category ?? ($offers ? 'العروض والخصومات' : ($q !== '' ? "نتايج البحث عن \"$q\"" : 'كل المنتجات')), 'q' => $q, 'category' => $category,
             'total' => $total, 'page' => $page, 'pages' => (int) ceil($total / 48), 'sort' => $sort, 'sorts' => self::SORTS,
-            'items' => $items = $this->cards($base->orderBy('i.local_id')->offset(($page - 1) * 48), 48), 'cats' => WebShop::categories($shop),
+            'items' => $items, 'cats' => WebShop::categories($shop),
             'similar' => $q !== '' && $page === 1 && $total < 24 ? $this->similar($shop, $items, collect(), 12) : collect()]);
     }
 
@@ -89,14 +92,17 @@ class ShopController extends Controller
         $shop = WebShop::current();
         $row = WebShop::items($shop)->where('i.local_id', $id)->first() ?? abort(404);
         $it = WebShop::card($row, WebShop::settings($shop));
-        $more = $it['category'] ? $this->cards(WebShop::items($shop)->where(DB::raw(WebShop::CAT), $it['category'])->where('i.local_id', '!=', $id)->inRandomOrder(), 10) : collect();
+        // المشابه: من نفس القسم، واللي بيشارك الصنف في كلمات اسمه الأول (كمون مطحون ← كمون حصى)، والمتوفر قبل الخلصان
+        $words = array_filter(explode(' ', WebShop::norm($it['name'])), fn ($w) => mb_strlen($w) > 2);
+        $more = $it['category'] ? $this->cards(WebShop::items($shop)->where(DB::raw(WebShop::CAT), $it['category'])->where('i.local_id', '!=', $id)->inRandomOrder(), 60)
+            ->sortByDesc(fn ($c) => count(array_intersect($words, explode(' ', WebShop::norm($c['name'])))) * 10 + ($c['available'] ? 1 : 0))->take(8)->values() : collect();
         return view('store.item', ['it' => $it, 'more' => $more]);
     }
 
     public function cart()
     {
         $shop = WebShop::current();
-        return view('store.cart', ['zones' => WebShop::zones($shop, null, true), 'pays' => WebShop::payMethods(WebShop::settings($shop))]);
+        return view('store.cart', ['dl' => WebShop::delivery(WebShop::settings($shop)), 'zones' => WebShop::zones($shop, null, true), 'pays' => WebShop::payMethods(WebShop::settings($shop))]);
     }
 
     /** أسعار السلة الحالية (السلة على تليفون العميل، والسعر من هنا دايماً) */
@@ -113,7 +119,7 @@ class ShopController extends Controller
         abort_if($r->filled('website'), 422, 'تعذر إرسال الطلب.'); // خانة مخفية: البوتات بس اللي بتملاها
         abort_unless($set['open'], 422, 'المتجر مش بيستقبل طلبات دلوقتي.');
         $d = $r->validate(['name' => 'required|string|min:2|max:80', 'phone' => ['required', 'regex:/^01[0125][0-9]{8}$/'], 'address' => 'required|string|min:5|max:250',
-            'zone' => 'nullable|string|max:12', 'place' => 'nullable|string|max:60', 'pay' => 'nullable|string|max:10', 'payer' => ['nullable', 'regex:/^01[0125][0-9]{8}$/'], 'receipt' => 'nullable|string|max:4200000', 'note' => 'nullable|string|max:400', 'items' => 'required|array|min:1|max:60', 'items.*.i' => 'required|integer', 'items.*.q' => 'required|numeric|min:0.05|max:1000'],
+            'zone' => 'nullable|string|max:12', 'place' => 'nullable|string|max:60', 'pay' => 'nullable|string|max:10', 'payer' => ['nullable', 'regex:/^01[0125][0-9]{8}$/'], 'receipt' => 'nullable|string|max:4200000', 'note' => 'nullable|string|max:400', 'slot' => 'nullable|integer', 'items' => 'required|array|min:1|max:60', 'items.*.i' => 'required|integer', 'items.*.q' => 'required|numeric|min:0.05|max:1000'],
             ['phone.regex' => 'اكتب رقم موبايل صحيح (11 رقم يبدأ بـ 01).', 'payer.regex' => 'رقم اللي حوّلت منه لازم 11 رقم يبدأ بـ 01.', 'items.required' => 'السلة فاضية.']);
         abort_if(DB::table('web_orders')->where('phone', $d['phone'])->where('created_at', '>', now()->subDay())->count() >= 8, 429, 'طلبات كتير من نفس الرقم النهارده، كلّم المحل.');
         [$lines, $sub] = $this->lines($shop, $set, $d['items']);
@@ -127,11 +133,14 @@ class ShopController extends Controller
         $pay = $d['pay'] ?? array_key_first($pays);
         if (!isset($pays[$pay])) return response()->json(['message' => 'اختار طريقة الدفع.', 'errors' => ['pay' => ['required']]], 422);
         if ($pay !== 'cash' && empty($d['payer'])) return response()->json(['message' => 'اكتب الرقم اللي هتحوّل منه.', 'errors' => ['payer' => ['required']]], 422);
+        $dl = WebShop::delivery($set); // برّه مواعيد التوصيل: العميل بيختار ساعة في اليوم الجاي
+        if ($dl && !$dl['open'] && !isset($dl['slots'][$d['slot'] ?? -1])) return response()->json(['message' => "اختار الوقت اللي يناسبك {$dl['day']}.", 'errors' => ['slot' => ['required']]], 422);
+        $when = $dl && !$dl['open'] ? "{$dl['day']} ({$dl['date']}) " . $dl['slots'][$d['slot']] : null;
         do { $code = Str::lower(Str::random(10)); } while (DB::table('web_orders')->where('code', $code)->exists());
         $receipt = $pay === 'cash' ? null : WebShop::saveReceipt((string) ($d['receipt'] ?? ''), $shop->store_uuid, $code);
         if ($pay !== 'cash' && !$receipt) return response()->json(['message' => 'ارفع صورة وصل التحويل.', 'errors' => ['receipt' => ['required']]], 422);
         DB::table('web_orders')->insert(['store_uuid' => $shop->store_uuid, 'code' => $code, 'name' => trim($d['name']), 'phone' => $d['phone'], 'address' => trim($d['address']),
-            'zone' => $zone ? $zone['name'] . ($zone['places'] ? ' - ' . $d['place'] : '') : null, 'note' => trim((string) ($d['note'] ?? '')) ?: null, 'items' => json_encode($lines, JSON_UNESCAPED_UNICODE), 'subtotal' => round($sub, 2),
+            'zone' => $zone ? $zone['name'] . ($zone['places'] ? ' - ' . $d['place'] : '') : null, 'note' => trim((string) ($d['note'] ?? '')) ?: null, 'deliver_at' => $when, 'items' => json_encode($lines, JSON_UNESCAPED_UNICODE), 'subtotal' => round($sub, 2),
             'delivery' => $fee, 'total' => round($sub + $fee, 2), 'status' => 'new', 'pay_method' => $pay, 'pay_status' => $receipt ? 'pending' : 'none', 'pay_info' => $receipt ? json_encode(['payer' => $d['payer']]) : null, 'receipt' => $receipt, 'ip' => $r->ip(), 'created_at' => now(), 'updated_at' => now()]);
         Beacon::bump($shop->store_uuid);
         return response()->json(['code' => $code, 'url' => '/o/' . $code]);

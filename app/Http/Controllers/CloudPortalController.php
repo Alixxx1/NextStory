@@ -733,7 +733,7 @@ class CloudPortalController extends Controller
 
     // ===== البيع والمرتجع من الموبايل: الطلب بيتسجل هنا ← الفرع بيسحبه (Beacon) ويسجله بكود البرنامج ← الرقم بيرجع =====
     /** أقل نسخة برنامج في الفرع لكل ميزة بتتبعت للفرع (فرع قديم ما يفهمهاش ← رسالة واضحة بدل "الفرع رفض") */
-    public const MIN_VERSION = ['purchase' => '1.0.25', 'minstock' => '1.0.25', 'adjust' => '1.0.25', 'item' => '1.0.35', 'safe' => '1.0.35', 'shift' => '1.0.35'];
+    public const MIN_VERSION = ['purchase' => '1.0.25', 'minstock' => '1.0.25', 'adjust' => '1.0.25', 'item' => '1.0.35', 'safe' => '1.0.35', 'shift' => '1.0.35', 'cat' => '1.0.37'];
 
     private function needVersion(object $s, string $feature, string $label): void
     {

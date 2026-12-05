@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 class WebShop
 {
     public const RESERVED = ['www', 'api', 'admin', 'cloud', 'mail', 'app', 'hq', 'shop', 'store', 'static', 'cdn', 'ns', 'nextstore', 'download', 'panel', 'portal'];
-    public const DEFAULTS = ['min_order' => 0, 'delivery_note' => '', 'sell_out' => false, 'auto_print' => false, 'open' => true, 'banners' => [], 'color' => '#119744', 'about' => '', 'seo_names' => '', 'email' => '', 'weight_step' => 0.05, 'zones' => [],
+    public const DEFAULTS = ['min_order' => 0, 'delivery_note' => '', 'sell_out' => false, 'auto_print' => false, 'open' => true, 'banners' => [], 'color' => '#119744', 'about' => '', 'seo_names' => '', 'email' => '', 'weight_step' => 0.05, 'zones' => [], 'hours_on' => false, 'hours_from' => '10:00', 'hours_to' => '23:00',
         'pay' => ['cash' => true, 'instapay' => ['on' => false, 'to' => '', 'name' => ''], 'wallet' => ['on' => false, 'to' => '', 'name' => '']]];
     public const PAY = ['cash' => 'الدفع عند الاستلام', 'instapay' => 'إنستا باي', 'wallet' => 'فودافون كاش'];
     public const PAY_STATUS = ['pending' => 'التحويل بيتراجع', 'confirmed' => 'التحويل اتأكد', 'rejected' => 'التحويل ما اتأكدش'];
@@ -48,11 +48,12 @@ class WebShop
         return (json_decode((string) $shop->settings, true) ?: []) + self::DEFAULTS;
     }
 
-    public const SET = ['about', 'seo_names', 'email', 'color', 'min_order', 'open', 'sell_out', 'auto_print', 'weight_step', 'delivery_note'];
+    public const SET = ['about', 'seo_names', 'email', 'color', 'min_order', 'open', 'sell_out', 'auto_print', 'weight_step', 'delivery_note', 'hours_on', 'hours_from', 'hours_to'];
     public const RULES = [
         'name' => 'required|string|min:2|max:120', 'phone' => 'nullable|string|max:40', 'whatsapp' => 'nullable|string|max:40', 'address' => 'nullable|string|max:255',
         'about' => 'nullable|string|max:600', 'seo_names' => 'nullable|string|max:200', 'email' => 'nullable|email|max:120', 'color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'min_order' => 'nullable|numeric|min:0|max:100000',
         'open' => 'boolean', 'sell_out' => 'boolean', 'auto_print' => 'boolean', 'weight_step' => 'required|in:0.05,0.1,0.25', 'delivery_note' => 'nullable|string|max:200',
+        'hours_on' => 'boolean', 'hours_from' => 'nullable|date_format:H:i', 'hours_to' => 'nullable|date_format:H:i',
         'zones' => 'array|max:100', 'zones.*.key' => ['required', 'regex:/^[bw][0-9]{1,13}$/'], 'zones.*.name' => 'nullable|string|max:80', 'zones.*.fee' => 'nullable|numeric|min:0|max:10000',
         'zones.*.on' => 'boolean', 'zones.*.places' => 'array|max:60', 'zones.*.places.*' => 'nullable|string|max:60',
         'banners' => 'array|max:8', 'banners.*.image' => 'required|string|max:255', 'banners.*.title' => 'nullable|string|max:80', 'banners.*.text' => 'nullable|string|max:150', 'banners.*.link' => 'nullable|string|max:255',
@@ -68,7 +69,7 @@ class WebShop
         $pic = fn ($p) => $p ? '/storage/' . ltrim($p, '/') : null;
         return ['shop' => ['id' => $s->id, 'name' => $s->name, 'phone' => $s->phone, 'whatsapp' => $s->whatsapp, 'address' => $s->address, 'logo' => $pic($s->logo), 'active' => (bool) $s->active],
             'set' => array_intersect_key($set, array_flip(self::SET)), 'pay' => (array) $set['pay'] + self::DEFAULTS['pay'], 'banners' => array_map(fn ($b) => $b + ['url' => $pic($b['image'] ?? null)], $set['banners']),
-            'zones' => self::zones($s, $set), 'url' => self::url($s), 'preview' => self::url($s, '/?preview=' . self::previewKey($s->slug)), 'cats' => self::categories($s)->pluck('name')];
+            'zones' => self::zones($s, $set), 'url' => self::url($s), 'preview' => self::url($s, '/?preview=' . self::previewKey($s->slug)), 'cats' => self::categories($s, true)->pluck('name')];
     }
 
     /** حفظ بيانات المتجر بعد التحقق (RULES): البانرات اللي اترفعت قبل كده بس، والمناطق تعديل على مناطق الفرع أو مناطق للموقع بس. بدون banners = البانرات زي ما هي */
@@ -109,10 +110,30 @@ class WebShop
         return (string) ($o->branch_no ?: strtoupper($o->code));
     }
 
+    /** مواعيد التوصيل: null لو مش متحددة، وإلا مفتوح دلوقتي ولا لأ، واليوم الجاي (النهارده قبل الفتح/بكرا) وساعاته اللي العميل يختار منها */
+    public static function delivery(array $set, ?\Carbon\Carbon $now = null): ?array
+    {
+        if (empty($set['hours_on'])) return null;
+        $m = fn ($t) => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
+        $now ??= now(); $n = $now->hour * 60 + $now->minute;
+        $f = $m($set['hours_from'] ?: '10:00'); $t = $m($set['hours_to'] ?: '23:00'); $end = $t <= $f ? $t + 1440 : $t; // بعد نص الليل
+        $open = $n >= $f && $n < $end || $n + 1440 < $end;
+        $day = $n < $f ? $now->copy() : $now->copy()->addDay();
+        $hm = fn ($x) => ($h = intdiv($x, 60) % 24) % 12 ?: 12;
+        $lbl = fn ($x) => $hm($x) . ($x % 60 ? ':' . str_pad($x % 60, 2, '0', STR_PAD_LEFT) : '');
+        $per = fn ($x) => ($h = intdiv($x, 60) % 24) < 5 ? 'بالليل' : ($h < 12 ? 'الصبح' : ($h < 15 ? 'الضهر' : ($h < 18 ? 'العصر' : 'بالليل')));
+        $slots = [];
+        for ($s = $f; $s < $end; $s += 60) $slots[$s] = $lbl($s) . ' – ' . $lbl(min($s + 60, $end)) . ' ' . $per($s);
+        $dayName = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'][$day->dayOfWeek] . ' ' . $day->format('j/n');
+        return ['open' => $open, 'text' => 'من ' . $lbl($f) . ' ' . $per($f) . ' لحد ' . $lbl($end) . ' ' . $per($end - 1), 'day' => $n < $f ? 'النهارده' : 'بكرا', 'date' => $dayName, 'slots' => $slots];
+    }
+
     /** طلب الموقع زي ما بيروح للفرع */
     public static function forBranch(object $o): array
     {
-        return ['id' => (int) $o->id, 'code' => strtoupper($o->code), 'name' => $o->name, 'phone' => $o->phone, 'address' => $o->address, 'zone' => $o->zone, 'note' => $o->note,
+        return ['id' => (int) $o->id, 'code' => strtoupper($o->code), 'name' => $o->name, 'phone' => $o->phone, 'address' => $o->address, 'zone' => $o->zone,
+            'note' => trim((($o->deliver_at ?? null) ? '⏰ ميعاد التوصيل: ' . $o->deliver_at . "
+" : '') . $o->note) ?: null, 'deliver_at' => $o->deliver_at ?? null, // الفرع 1.0.36 بيشوفه في الملاحظة
             'items' => json_decode($o->items, true) ?: [], 'subtotal' => (float) $o->subtotal, 'delivery' => (float) $o->delivery, 'total' => (float) $o->total, 'status' => $o->status,
             'pay_method' => $o->pay_method, 'pay_status' => $o->pay_status, 'pay_info' => json_decode((string) $o->pay_info, true), 'receipt' => (bool) $o->receipt, 'status_note' => $o->status_note,
             'messages' => json_decode((string) ($o->messages ?? ''), true) ?: [], 'branch_no' => $o->branch_no, 'edited_at' => $o->edited_at ?? null, 'at' => (string) $o->created_at, 'u' => (string) $o->updated_at];
@@ -218,14 +239,16 @@ class WebShop
     }
 
     /** الأقسام = أسماء أقسام الأصناف المعروضة، والصورة والترتيب والإخفاء من web_categories */
-    public static function categories(object $shop)
+    /** $all: للتاجر (كل الأقسام)، وللناس الأقسام اللي ليها صورة بس (لو فيه قسم واحد على الأقل ليه صورة، عشان المتجر الجديد ما يبقاش فاضي) */
+    public static function categories(object $shop, bool $all = false)
     {
         $cat = self::CAT;
         return self::items($shop)->leftJoin('web_categories as c', fn ($j) => $j->on('c.store_uuid', '=', 'i.store_uuid')->on('c.name', '=', DB::raw($cat)))
             ->whereRaw("$cat IS NOT NULL AND $cat != ''")->where(fn ($w) => $w->whereNull('c.hidden')->orWhere('c.hidden', false))
             ->select(DB::raw("$cat as name, COUNT(*) as n, MAX(c.image) as image, MIN(COALESCE(c.sort, 9999)) as sort")) // select مش selectRaw: MySQL بيرفض أعمدة items() مع GROUP BY
             ->groupBy(DB::raw($cat))->orderBy('sort')->orderByDesc('n')->get()
-            ->map(fn ($c) => (object) ['name' => $c->name, 'n' => (int) $c->n, 'image' => $c->image ? '/storage/' . ltrim($c->image, '/') : null]);
+            ->map(fn ($c) => (object) ['name' => $c->name, 'n' => (int) $c->n, 'image' => $c->image ? '/storage/' . ltrim($c->image, '/') : null])
+            ->pipe(fn ($l) => $all || !$l->contains('image', '!=', null) ? $l : $l->whereNotNull('image')->values());
     }
 
     /** البحث بالعربي: أ إ آ ٱ = ا، ة = ه، ى ئ = ي، ؤ = و، من غير تشكيل ولا مدّ، وكل كلمة لازم تكون في الاسم (أو الباركود بالظبط) */
