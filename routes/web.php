@@ -33,6 +33,7 @@ use App\Support\SystemSettings;
 Route::domain('{shop}.' . config('license.store_domain'))->middleware('webshop')->name('store.')->group(function () {
     Route::get('/', [\App\Http\Controllers\Store\ShopController::class, 'home'])->name('home');
     Route::get('/products', [\App\Http\Controllers\Store\ShopController::class, 'list'])->name('list');
+    Route::get('/home-more', [\App\Http\Controllers\Store\ShopController::class, 'homeMore'])->middleware('throttle:60,1');
     Route::get('/suggest', [\App\Http\Controllers\Store\ShopController::class, 'suggest'])->middleware('throttle:120,1');
     Route::get('/offers', [\App\Http\Controllers\Store\ShopController::class, 'list'])->name('offers');
     Route::get('/c/{category}', [\App\Http\Controllers\Store\ShopController::class, 'list'])->name('category');

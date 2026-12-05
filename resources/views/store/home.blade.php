@@ -54,4 +54,5 @@
         <p>المحل بيجهّز منتجاته دلوقتي، وهتظهر هنا قريب.@if ($shop->whatsapp) <a href="https://wa.me/2{{ ltrim(preg_replace('/\D/', '', $shop->whatsapp), '2') }}" target="_blank" rel="noopener">كلّمنا واتساب</a>@endif</p>
     </div>@endif
 </section>
+@if ($latest->count())<div class="hfeed" data-next="/home-more?page=1"></div>@endif
 @endsection

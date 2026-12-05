@@ -208,7 +208,7 @@ const NSStore = (() => {
     let feedObs;
     function feed() {
         feedObs?.disconnect();
-        const g = document.querySelector('.grid[data-next]'); if (!g) return;
+        const g = document.querySelector('[data-next]'); if (!g) return;
         document.querySelector('.pages')?.remove();
         const s = document.createElement('div'); s.className = 'feed'; g.after(s);
         let busy = false;

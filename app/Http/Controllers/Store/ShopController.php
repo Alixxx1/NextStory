@@ -34,6 +34,26 @@ class ShopController extends Controller
             'sections' => $cats->take(3)->map(fn ($c) => ['name' => $c->name, 'items' => $rows($c->name)])]);
     }
 
+    /** الرئيسية وانت نازل: كل دفعة قسمين من الباقيين + "ممكن يعجبك" أو "لو عجبك X" (مشابه)، وفي الآخر الأقسام؛ 6 دفعات بالكتير */
+    public function homeMore(Request $r)
+    {
+        $shop = WebShop::current(); $p = max(1, min(6, $r->integer('page', 1)));
+        $cats = WebShop::categories($shop); $rest = $cats->slice(3)->values();
+        $last = min(6, max(3, (int) ceil($rest->count() / 2)));
+        $base = fn () => WebShop::items($shop)->where('i.qty', '>', 0);
+        $blocks = $rest->slice(($p - 1) * 2, 2)->map(fn ($c) => ['title' => $c->name, 'link' => '/c/' . rawurlencode($c->name),
+            'items' => $this->cards(WebShop::items($shop)->where(DB::raw(WebShop::CAT), $c->name)->orderByDesc('i.qty'), 10)])->values();
+        if ($p % 2) $blocks->push(['title' => 'ممكن يعجبك', 'link' => '/products', 'items' => $this->cards($base()->whereNotNull('w.image')->inRandomOrder(), 10)]);
+        elseif ($seed = $this->cards($base()->whereNotNull('w.image')->inRandomOrder(), 1)->first()) {
+            $words = array_filter(explode(' ', WebShop::norm($seed['name'])), fn ($w) => mb_strlen($w) > 2);
+            $like = $this->cards($base()->where(DB::raw(WebShop::CAT), $seed['category'])->where('i.local_id', '!=', $seed['id'])->inRandomOrder(), 40)
+                ->sortByDesc(fn ($c) => count(array_intersect($words, explode(' ', WebShop::norm($c['name'])))))->take(9)->values();
+            $blocks->push(['title' => 'لو عجبك ' . $seed['name'], 'link' => '/p/' . $seed['id'], 'items' => $like->prepend($seed)]);
+        }
+        $html = view('store._home_more', ['blocks' => $blocks->filter(fn ($b) => $b['items']->count()), 'cats' => $p === $last ? $cats : null])->render();
+        return response($html)->header('X-Next', $p < $last ? (string) ($p + 1) : '');
+    }
+
     /** اقتراحات وانت بتكتب: لحد 3 أقسام و8 أصناف */
     public function suggest(Request $r)
     {
