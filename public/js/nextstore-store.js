@@ -6,9 +6,13 @@ const NSStore = (() => {
     const save = c => { localStorage.setItem(KEY, JSON.stringify(c)); sync(); redraw && redraw(); };
     const fmt = v => (+v || 0).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const step = w => w ? WSTEP : 1;
-    /* + / −: القطعة واحدة، والسايب 50 جرام لحد الكيلو وبعده كيلو كامل */
-    const bump = (q, d, w) => +Math.min(1000, Math.max(0, !w ? Math.round(q) + d : d > 0 ? q + (q >= 1 ? 1 : WSTEP) : q >= 2 ? q - 1 : q > 1 ? 1 : q - WSTEP)).toFixed(3);
+    /* السايب: + / − بنفس الوزن اللي العميل ضافه أول مرة (نص كيلو ← ± نص كيلو) */
+    const CH = KEY + '.step', chunks = () => { try { return JSON.parse(localStorage.getItem(CH) || '{}') || {}; } catch (e) { return {}; } };
+    const chunk = (id, w) => w && +chunks()[id] || 0;
+    const setChunk = (id, v) => { const m = chunks(); v ? m[id] = v : delete m[id]; localStorage.setItem(CH, JSON.stringify(m)); };
+    const step = (w, id) => w ? chunk(id, w) || WSTEP : 1;
+    /* + / −: القطعة واحدة، والسايب بوزنه الأول، أو 50 جرام لحد الكيلو وبعده كيلو كامل */
+    const bump = (q, d, w, s) => +Math.min(1000, Math.max(0, !w ? Math.round(q) + d : s ? q + d * s : d > 0 ? q + (q >= 1 ? 1 : WSTEP) : q >= 2 ? q - 1 : q > 1 ? 1 : q - WSTEP)).toFixed(3);
     const qlabel = (q, w, unit) => {
         q = +(+q).toFixed(3);
         if (!w) return q + (unit && unit !== 'قطعة' ? ' ' + unit : '');
@@ -20,7 +24,7 @@ const NSStore = (() => {
         const t = $('toast'); t.innerHTML = esc(m) + (link ? ` <a href="/cart">السلة</a>` : ''); t.className = 'toast on' + (err ? ' err' : '');
         clearTimeout(toastT); toastT = setTimeout(() => t.className = 'toast', 2600);
     }
-    const stepper = (q, w, unit) => `<div class="stp"><button type="button" data-d="1" aria-label="زيادة"><i class="fa-solid fa-plus"></i></button><span${w ? ' data-pick title="غيّر الوزن"' : ''}>${esc(qlabel(q, w, unit))}${w ? ' <i class="fa-solid fa-pen"></i>' : ''}</span><button type="button" data-d="-1" aria-label="تقليل"><i class="fa-solid fa-${q <= step(w) ? 'trash-can' : 'minus'}"></i></button></div>`;
+    const stepper = (q, w, unit, id) => `<div class="stp"><button type="button" data-d="1" aria-label="زيادة"><i class="fa-solid fa-plus"></i></button><span${w ? ' data-pick title="غيّر الوزن"' : ''}>${esc(qlabel(q, w, unit))}${w ? ' <i class="fa-solid fa-pen"></i>' : ''}</span><button type="button" data-d="-1" aria-label="تقليل"><i class="fa-solid fa-${q <= step(w, id) + 1e-9 ? 'trash-can' : 'minus'}"></i></button></div>`;
     /* حركة خفيفة: الصورة بتطير للسلة، العداد بيتنطط، الأرقام بتعدّ */
     const kick = el => { el.classList.remove('kick'); void el.offsetWidth; el.classList.add('kick'); };
     function fly(from) {
@@ -82,6 +86,7 @@ const NSStore = (() => {
         if (t.closest('#wsOk,#wsDel')) {
             const c = load(), del = t.closest('#wsDel');
             if (del) delete c[ws.id]; else c[ws.id] = +ws.q.toFixed(3);
+            if (del) setChunk(ws.id); else if (!ws.had) setChunk(ws.id, c[ws.id]);
             const m = del ? 'اتشال من السلة' : (ws.had ? 'الكمية بقت ' : 'اتضاف ') + qlabel(ws.q, 1, ws.unit) + (ws.had ? '' : ' للسلة');
             const src = !del && !ws.had && ws.src;
             save(c); wsClose(); toast(m, 0, !del); src && fly(src);
@@ -96,13 +101,13 @@ const NSStore = (() => {
             const q = +c[a.dataset.act] || 0, w = a.dataset.weight === '1', key = q + '';
             if (a.dataset.q === key) return;
             const was = +a.dataset.q || 0; a.dataset.q = key;
-            a.innerHTML = q ? stepper(q, w, a.dataset.unit) + (a.hasAttribute('data-big') ? '<a href="/cart" class="btn">السلة</a>' : '') : addBtn(a.hasAttribute('data-big'), w);
+            a.innerHTML = q ? stepper(q, w, a.dataset.unit, a.dataset.act) + (a.hasAttribute('data-big') ? '<a href="/cart" class="btn">السلة</a>' : '') : addBtn(a.hasAttribute('data-big'), w);
             if (q) a.querySelector(was ? '.stp span' : '.stp').classList.add(was ? 'pop' : 'in');
         });
     }
     function change(id, w, d) {
-        const c = load(), q = bump(+c[id] || 0, d, w);
-        if (q > 0) c[id] = +q.toFixed(3); else delete c[id];
+        const c = load(), q = bump(+c[id] || 0, d, w, chunk(id, w));
+        if (q > 1e-9) c[id] = +q.toFixed(3); else { delete c[id]; setChunk(id); }
         save(c); return q;
     }
 
@@ -112,7 +117,7 @@ const NSStore = (() => {
         else if (act && t.closest('[data-add]')) { fly(act); change(act.dataset.act, act.dataset.weight === '1', 1); toast('اتضاف للسلة', 0, 1); }
         else if (act && t.closest('[data-d]')) {
             const w = act.dataset.weight === '1', d = +t.closest('[data-d]').dataset.d, go = () => change(act.dataset.act, w, d);
-            act.classList.contains('ln') && d < 0 && (+load()[act.dataset.act] || 0) <= step(w) ? out(act, go) : go();
+            act.classList.contains('ln') && d < 0 && (+load()[act.dataset.act] || 0) <= step(w, act.dataset.act) + 1e-9 ? out(act, go) : go();
         }
         const open = t.closest('[data-open]');
         if (open) { $(open.dataset.open).hidden = false; body.style.overflow = 'hidden'; }
@@ -310,7 +315,7 @@ const NSStore = (() => {
                 return `<div class="ln${it.available ? '' : ' bad'}" style="--i:${n}" data-act="${id}" data-weight="${it.weight ? 1 : 0}" data-unit="${esc(it.unit)}" data-price="${it.price}" data-name="${esc(it.name)}" data-q="${q}">
                     <a href="/p/${id}" class="ln-img">${it.image ? `<img src="${esc(it.image)}" alt="">` : `<span class="ph">${esc(it.name[0])}</span>`}</a>
                     <div class="ln-name"><b>${esc(it.name)}</b><small>${it.available ? fmt(it.price) + ' ج.م / ' + esc(it.unit) : 'خلص من المحل، احذفه من السلة'}</small></div>
-                    ${it.available ? stepper(q, it.weight, it.unit) : '<span></span>'}<span class="ln-tot">${fmt(tot)}</span>
+                    ${it.available ? stepper(q, it.weight, it.unit, id) : '<span></span>'}<span class="ln-tot">${fmt(tot)}</span>
                     <button class="ln-del" data-del="${id}" aria-label="حذف"><i class="fa-solid fa-trash-can"></i></button></div>`;
             }).join('');
             $('cartRows').classList.toggle('enter', !!first); first && setTimeout(() => $('cartRows').classList.remove('enter'), 900); first = 0;
