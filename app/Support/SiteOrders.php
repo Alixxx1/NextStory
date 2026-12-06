@@ -84,11 +84,26 @@ class SiteOrders
     }
 
     /** طلب على سيرفر المالك بتوكن الفرع */
-    public static function hq(string $method, string $path, array $data = [])
+    /** أزواج [رقم الصنف، قسم الموقع] ← كل صنف بياخد قسمه (القسم الناقص بيتعمل)، والصنف اللي في قسمه ما بيتلمسش. بيرجّع [اتنقل، أقسام جديدة] */
+    public static function unifyCats(array $pairs): array
+    {
+        $map = collect($pairs)->filter(fn ($p) => is_array($p) && count($p) === 2)->mapWithKeys(fn ($p) => [(int) $p[0] => mb_substr(trim(strip_tags((string) $p[1])), 0, 120)])->filter();
+        return DB::transaction(function () use ($map) {
+            $cats = \App\Models\Category::pluck('id', 'name'); $moved = 0; $made = 0;
+            foreach ($map->unique() as $name) if (!isset($cats[$name])) { $cats[$name] = \App\Models\Category::create(['name' => $name])->id; $made++; }
+            foreach ($map->groupBy(fn ($c) => $c, true) as $name => $ids) foreach ($ids->keys()->chunk(500) as $chunk)
+                $moved += \App\Models\Item::whereIn('id', $chunk)->where(fn ($q) => $q->whereNull('category_id')->orWhere('category_id', '!=', $cats[$name]))
+                    ->update(['category_id' => $cats[$name], 'is_synced' => false, 'updated_at' => now()]);
+            return [$moved, $made];
+        });
+    }
+
+    public static function hq(string $method, string $path, array $data = [], ?\Illuminate\Http\UploadedFile $file = null)
     {
         $l = CloudSync::enabled() ?? abort(422, 'الفرع مش مربوط بالموقع (محتاج Cloud Pro).');
-        $h = Http::withToken($l['sync_token'])->acceptJson()->connectTimeout(6)->timeout(25);
+        $h = Http::withToken($l['sync_token'])->acceptJson()->connectTimeout(6)->timeout($file ? 60 : 25);
         $url = rtrim(config('license.server'), '/') . '/api/cloud/web' . $path;
+        if ($file) return $h->attach('file', file_get_contents($file->getRealPath()), $file->getClientOriginalName())->post($url, $data);
         return $method === 'get' ? $h->get($url, $data) : $h->post($url, $data);
     }
 
@@ -108,6 +123,35 @@ class SiteOrders
         }
     }
 
+    /** المحل استلم الطلب (زرار استلام أو ورقة التجهيز اتطبعت لوحدها): شافه + بيتجهّز، وبيتبعت للموقع */
+    public static function receive(int $id): bool
+    {
+        DB::table('site_orders')->where('id', $id)->whereNull('seen_at')->update(['seen_at' => now()]);
+        return (bool) DB::table('site_orders')->where('id', $id)->whereIn('status', ['new', 'seen'])->whereNull('invoice_id')->update(['status' => 'ready', 'dirty' => true, 'updated_at' => now()]);
+    }
+
+    /** الفاتورة (خصم المخزن بأسعار الموقع) ← "خرج مع الطيار"؛ مرة واحدة: من الزرار في صفحة الموقع أو أول ما الطيار يعمل سكان لباركود الورقة */
+    public static function invoice(object $o): array
+    {
+        if ($o->invoice_id) return [['ok' => true, 'number' => $o->invoice_no], (int) $o->invoice_id];
+        if (in_array($o->status, ['done', 'cancelled'], true)) return [['ok' => false, 'message' => 'الطلب ده اتقفل.'], null];
+        $c = DB::table('customers')->whereNull('deleted_at')->where('phone1', $o->phone)->first(['id']);
+        $lines = array_map(fn ($l) => ['item' => $l['i'], 'name' => $l['name'], 'qty' => $l['q'], 'price' => $l['price']], json_decode($o->items, true) ?: []);
+        $note = 'طلب الموقع ' . ($o->order_no ?: $o->code) . ' · ' . (WebShop::PAY[$o->pay_method] ?? '') . ($o->pay_status === 'confirmed' ? ' (اتأكد)' : '');
+        return DB::transaction(function () use ($o, $c, $lines, $note) {
+            $out = RemoteOrders::siteSale(['lines' => $lines, 'customer' => $c->id ?? null, 'name' => $o->name, 'phone' => $o->phone, 'address' => $o->address,
+                'delivery' => true, 'zone' => $o->zone, 'fee' => (float) $o->delivery, 'notes' => $note], 'site-' . $o->remote_id, PosAuth::name(), $o->order_no);
+            if ($out[0]['ok']) DB::table('site_orders')->where('id', $o->id)->update(['invoice_id' => $out[1], 'invoice_no' => $out[0]['number'], 'status' => 'out', 'seen_at' => $o->seen_at ?: now(), 'dirty' => true, 'updated_at' => now()]);
+            return $out;
+        });
+    }
+
+    /** التعديلات اللي اتعلّمت dirty تتبعت للموقع في الخلفية (الطباعة والتسليم للطيار ما يستنوش النت) */
+    public static function later(): void
+    {
+        app()->runningUnitTests() || \App\Http\Middleware\EnsureLicense::spawnTick(true);
+    }
+
     /** الإشعار في شاشة البيع: الطلبات الجديدة اللي محدش فتحها */
     public static function fresh(): array
     {
@@ -121,7 +165,7 @@ class SiteOrders
     public static function slip(object $s): array
     {
         $items = collect(json_decode($s->items, true) ?: [])->map(fn ($l) => ['name' => (!empty($l['c']) ? '(زيادة من العميل) ' : '') . $l['name'], 'unit' => $l['unit'] ?: 'قطعة', 'price' => (float) $l['price'], 'quantity' => (float) $l['q'], 'total' => (float) $l['total']])->all();
-        return ['number' => $s->order_no ?: $s->code, 'date' => (string) $s->placed_at, 'cashier' => RemoteOrders::USER, 'customerName' => $s->name, 'customerPhone' => $s->phone,
+        return ['number' => $s->order_no ?: $s->code, 'dispatchCode' => $s->order_no ? '99' . str_pad((string) $s->order_no, 8, '0', STR_PAD_LEFT) : '', 'date' => (string) $s->placed_at, 'cashier' => RemoteOrders::USER, 'customerName' => $s->name, 'customerPhone' => $s->phone,
             'customerAddress' => trim($s->address . ($s->zone ? ' — ' . $s->zone : '')), 'items' => $items, 'subtotal' => (float) $s->subtotal, 'deliveryFee' => (float) $s->delivery,
             'total' => (float) $s->total, 'paid' => null, 'due' => 0, 'customerBalanceBefore' => null, 'customerBalanceAfter' => null,
             'extraRows' => [['الدفع', WebShop::PAY[$s->pay_method] ?? 'عند الاستلام']]];

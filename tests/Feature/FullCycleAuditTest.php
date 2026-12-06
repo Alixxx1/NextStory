@@ -235,4 +235,21 @@ class FullCycleAuditTest extends TestCase
         $this->assertEquals(0, $this->qty($this->rice));
         $this->assertEquals(200 - 80 - 105, (float) DB::table('suppliers')->where('id', $sup)->value('balance'));
     }
+
+    public function test_return_all_refunds_delivery_once_and_external_items_never_come_back(): void
+    {
+        $s = $this->sale([[$this->rice, 2, 50]], ['delivery' => 15, 'fulfillment' => 'توصيل']);
+        $s['items'][] = ['itemId' => null, 'name' => 'خوارج', 'barcode' => '', 'buyPrice' => 0, 'price' => 10, 'quantity' => 1, 'quantityType' => 'piece', 'total' => 10, 'isExternal' => true];
+        $s['externalSubTotal'] = 10; $s['total'] = $s['paidAmount'] = 125;
+        $this->as()->postJson('/api/pos/invoices/store', $s)->assertOk();
+        $ext = (int) DB::table('sales_invoice_items')->where('is_external', 1)->value('id');
+        $this->as()->postJson('/api/returns/partial/save', ['invoiceNumber' => '1', 'items' => [['id' => $ext, 'quantity' => 1]]])->assertStatus(422);
+        $this->as()->postJson('/api/returns/partial/save', ['invoiceNumber' => '1', 'refundDelivery' => true, 'items' => [['id' => $this->line('1', $this->rice), 'quantity' => 1]]])->assertOk();
+        $this->as()->postJson('/api/returns/partial/save', ['invoiceNumber' => '1', 'refundDelivery' => true, 'items' => [['id' => $this->line('1', $this->rice), 'quantity' => 1]]])->assertOk();
+        $this->assertEquals([65.0, 50.0], DB::table('sales_returns')->orderBy('id')->pluck('total')->map(fn ($v) => (float) $v)->all(), 'التوصيل رجع مرة واحدة بس');
+        $inv = DB::table('sales_invoices')->first();
+        $this->assertSame('full', $inv->return_status, 'الخوارج مش بتمنع إن الفاتورة رجعت كلها');
+        $this->assertEquals(-15.0, (float) $inv->profit_total, 'ربح الأصناف صفر والتوصيل اللي رجع بيتطرح (إيراد التوصيل 15 − 15 = 0)');
+        $this->assertEquals(2.0, $this->qty($this->rice) - (-2.0));
+    }
 }

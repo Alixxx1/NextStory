@@ -460,6 +460,7 @@ class EmployeeController extends Controller
         $this->ensureEmployeesTablesSchema();
 
         $tx = EmployeeTransaction::findOrFail($txId);
+        if ($locked = \App\Support\ShiftLock::guard($tx->created_at, null, 'الحركة دي')) return $locked;
         $tx->delete();
 
         return response()->json([

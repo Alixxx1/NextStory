@@ -16,6 +16,9 @@
         .lg-day { display: flex; align-items: center; gap: 6px; }
         .lg-day .ns-control { width: 138px; text-align: center; }
         .lg-day .ns-action-btn { width: 38px; padding: 0 !important; }
+        .lg-mode { display: flex; border: 1px solid #cbd5e1; border-radius: 4px; overflow: hidden; } .lg-mode button { border: 0; background: #fff; padding: 0 12px; height: 36px; font: inherit; font-weight: 500; color: #475569; }
+        .lg-mode button.on { background: #17283d; color: #fff; } .sh-label { min-width: 250px; text-align: center; font-weight: 500; } .sh-label small { display: block; color: #64748b; font-size: 12px; font-variant-numeric: tabular-nums; }
+        body.by-shift .dt-only, body:not(.by-shift) .sh-only { display: none !important; }
         .lg-filters { display: flex; gap: 8px; align-items: center; margin: 0 12px 8px; }
         .lg-filters .ns-control { width: 190px; } .lg-filters #q { flex: 1; width: auto; }
         .lg-filters label { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; color: #475569; white-space: nowrap; }
@@ -64,10 +67,12 @@
 <div class="ns-header">
     <h1><i class="fas {{ $cfg['icon'] }}"></i> {{ $cfg['title'] }}</h1>
     <div class="lg-day">
-        <button class="ns-action-btn" id="prevDay" title="اليوم السابق"><i class="fas fa-chevron-right"></i></button>
-        <input type="date" class="ns-control" id="from"> <span class="fw-bold text-muted">إلى</span> <input type="date" class="ns-control" id="to">
-        <button class="ns-action-btn" id="nextDay" title="اليوم التالي"><i class="fas fa-chevron-left"></i></button>
-        <button class="ns-action-btn" id="today" style="width:auto">النهارده</button>
+        <div class="lg-mode"><button id="mShift">الوردية</button><button id="mDate">بالتاريخ</button></div>
+        <button class="ns-action-btn" id="prevDay" title="اللي قبلها"><i class="fas fa-chevron-right"></i></button>
+        <span class="sh-label sh-only" id="shLabel"></span>
+        <span class="dt-only d-flex align-items-center gap-1"><input type="date" class="ns-control" id="from"> <span class="fw-bold text-muted">إلى</span> <input type="date" class="ns-control" id="to"></span>
+        <button class="ns-action-btn" id="nextDay" title="اللي بعدها"><i class="fas fa-chevron-left"></i></button>
+        <button class="ns-action-btn dt-only" id="today" style="width:auto">النهارده</button>
     </div>
     <div class="ms-auto d-flex gap-2">
         @if ($cfg['new'])<a class="ns-action-btn primary-green" href="{{ $cfg['new'][0] }}"><i class="fas fa-plus"></i> {{ $cfg['new'][1] }}</a>@endif
@@ -121,29 +126,37 @@
     const iso = d => d.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
     const shift = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
-    let all = [], shown = [], sel = -1, cur = null;
+    let all = [], shown = [], sel = -1, cur = null, sh = null;
 
     const qs = new URLSearchParams(location.search);
     $('from').value = qs.get('from') || iso(new Date()); $('to').value = qs.get('to') || $('from').value;
+    let shiftQ = qs.get('shift') || (qs.get('from') ? '' : 'open'); // الافتراضي: الوردية المفتوحة
+    const fmt = s => { if (!s) return ''; const [d, t] = s.split(' '), [h, m] = t.split(':'); return `${d.replaceAll('-', '/')} ${(+h % 12) || 12}:${m} ${+h < 12 ? 'ص' : 'م'}`; };
+    const setMode = () => { document.body.classList.toggle('by-shift', !!shiftQ); $('mShift').classList.toggle('on', !!shiftQ); $('mDate').classList.toggle('on', !shiftQ); };
 
     async function load() {
         if ($('to').value < $('from').value) $('to').value = $('from').value;
-        const r = await fetch(`/api/logs/${KIND}?from=${$('from').value}&to=${$('to').value}`, { headers: { Accept: 'application/json' } });
+        setMode();
+        const r = await fetch(`/api/logs/${KIND}?from=${$('from').value}&to=${$('to').value}${shiftQ ? '&shift=' + shiftQ : ''}`, { headers: { Accept: 'application/json' } });
         const d = await r.json().catch(() => ({}));
+        if (shiftQ && r.ok && !d.shift) { shiftQ = ''; return load(); } // مفيش ورديات خالص
+        sh = d.shift || null;
+        if (sh) { shiftQ = String(sh.id); $('shLabel').innerHTML = `وردية ${esc(sh.no)}${sh.to ? '' : ' (مفتوحة)'}<small class="en">${fmt(sh.from)} ← ${sh.to ? fmt(sh.to) : 'لحد دلوقتي'}</small>`;
+            $('prevDay').disabled = !sh.prev; $('nextDay').disabled = !sh.next; } else $('prevDay').disabled = $('nextDay').disabled = false;
         if (!r.ok) { $('rows').innerHTML = `<tr class="empty"><td colspan="${CFG.cols.length}">${esc(d.message || 'تعذر تحميل السجل')}</td></tr>`; return; }
         all = d.rows || [];
         const parties = [...new Map(all.map(x => [String(x.partyId), x])).values()].sort((a, b) => (b.cashParty ? 1 : 0) - (a.cashParty ? 1 : 0) || String(a.party).localeCompare(b.party, 'ar'));
         const keep = $('party').value;
         $('party').innerHTML = $('party').options[0].outerHTML + parties.map(x => `<option value="${esc(x.partyId)}">${esc(x.party)}</option>`).join('');
         $('party').value = parties.some(x => String(x.partyId) === keep) ? keep : '';
-        history.replaceState(null, '', `?from=${$('from').value}&to=${$('to').value}`);
+        history.replaceState(null, '', sh ? `?shift=${sh.id}` : `?from=${$('from').value}&to=${$('to').value}`);
         render();
     }
 
     const cell = (x, [k, , num]) => {
         if (k === 'payLabel') return `<td><span class="tag ${x.pay === 'credit' ? 'credit' : ''}">${esc(x.payLabel)}</span></td>`;
         if (num) return `<td class="n">${k === 'count' ? x[k] : money(x[k])}</td>`;
-        if (k === 'time') return `<td class="en">${$('from').value !== $('to').value ? esc(String(x.date).replaceAll('-', '/')) + ' ' : ''}${esc(x.time)}</td>`;
+        if (k === 'time') return `<td class="en">${!sh && $('from').value !== $('to').value ? esc(String(x.date).replaceAll('-', '/')) + ' ' : ''}${esc(x.time)}</td>`;
         return `<td class="${k === 'party' ? 'party' : ['no', 'paper'].includes(k) ? 'en fw-bold' : ''}">${esc(x[k] ?? '')}${k === 'no' && x.deleted ? ' <span class="del-mark">محذوف</span>' : ''}</td>`;
     };
 
@@ -154,7 +167,7 @@
         if (q) shown = NSSearch.sort(shown, q, x => ({ code: x.no, name: x.party, phones: [x.paper] }));
         sel = Math.min(sel, shown.length - 1);
         $('rows').innerHTML = shown.length ? shown.map((x, i) => `<tr data-i="${i}" class="${x.deleted ? 'del' : ''}${i === sel ? ' active-row' : ''}">${CFG.cols.map(c => cell(x, c)).join('')}</tr>`).join('')
-            : `<tr class="empty"><td colspan="${CFG.cols.length}">مفيش حاجة في ${$('from').value === $('to').value ? 'اليوم ده' : 'الفترة دي'} — استخدم الأسهم أو غيّر التاريخ</td></tr>`;
+            : `<tr class="empty"><td colspan="${CFG.cols.length}">مفيش حاجة في ${sh ? 'الوردية دي' : $('from').value === $('to').value ? 'اليوم ده' : 'الفترة دي'} — استخدم الأسهم أو غيّر ${sh ? 'الوردية' : 'التاريخ'}</td></tr>`;
         const live = shown.filter(x => !x.deleted);
         $('sums').innerHTML = `<div><small>العدد</small><b>${live.length}</b></div>` + CFG.sums.map(([k, t]) => `<div><small>${t}</small><b class="${k === 'remain' ? 'r' : ''}">${money(live.reduce((a, x) => a + (+x[k] || 0), 0))}</b></div>`).join('');
     }
@@ -195,14 +208,16 @@
     $('viewModal').addEventListener('click', e => { if (e.target === $('viewModal')) closeView(); });
 
     // ---- الأحداث ----
-    const day = n => { $('from').value = shift($('from').value, n); $('to').value = $('from').value; load(); };
+    const day = n => { if (sh) { const id = n < 0 ? sh.prev : sh.next; if (id) { shiftQ = String(id); load(); } return; } $('from').value = shift($('from').value, n); $('to').value = $('from').value; load(); };
+    $('mShift').onclick = () => { shiftQ = 'open'; load(); };
+    $('mDate').onclick = () => { if (sh) $('from').value = $('to').value = sh.from.slice(0, 10); shiftQ = ''; sh = null; load(); };
     $('prevDay').onclick = () => day(-1); $('nextDay').onclick = () => day(1);
-    $('today').onclick = () => { $('from').value = $('to').value = iso(new Date()); load(); };
-    $('from').addEventListener('change', () => { if ($('to').value < $('from').value) $('to').value = $('from').value; load(); });
-    $('to').addEventListener('change', load);
+    $('today').onclick = () => { shiftQ = ''; sh = null; $('from').value = $('to').value = iso(new Date()); load(); };
+    $('from').addEventListener('change', () => { shiftQ = ''; sh = null; if ($('to').value < $('from').value) $('to').value = $('from').value; load(); });
+    $('to').addEventListener('change', () => { shiftQ = ''; sh = null; load(); });
     ['q', 'party', 'pay', 'showDel'].forEach(id => $(id).addEventListener('input', () => { sel = 0; render(); }));
     $('rows').addEventListener('click', e => { const tr = e.target.closest('tr[data-i]'); if (tr) { pick(+tr.dataset.i, false); view(shown[sel]); } });
-    $('btnPrint').onclick = () => NextStorePagePrint.print({ title: CFG.title, filters: `${$('from').value}${$('to').value !== $('from').value ? ' ← ' + $('to').value : ''}`, totals: [...$('sums').children].map(d => d.innerText.replace('\n', ': ')).join(' | ') });
+    $('btnPrint').onclick = () => NextStorePagePrint.print({ title: CFG.title, filters: sh ? $('shLabel').innerText.replace('\n', ' · ') : `${$('from').value}${$('to').value !== $('from').value ? ' ← ' + $('to').value : ''}`, totals: [...$('sums').children].map(d => d.innerText.replace('\n', ': ')).join(' | ') });
     $('btnExit').onclick = () => (window.NextStoreNav ? NextStoreNav.requestClose() : history.back());
     document.addEventListener('keydown', e => {
         if (Swal.isVisible()) return;

@@ -28,6 +28,7 @@
     .rd-stat b { font-size: 18px; }
     .rd-orders { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: #475569; }
     .rd-orders li { display: flex; gap: 8px; border-top: 1px dashed #e2e8f0; padding: 3px 0; }
+    .rd-orders li.hit { background: #f0fdf4; color: #0f172a; font-weight: 500; } .rd-x { cursor: pointer; } .rd-x.open i { transform: rotate(180deg); } .rd-xd td { background: #f8fafc; } .rd-trip { margin-top: 8px; font-size: 13px; } .rd-trip:first-child { margin-top: 0; }
     .rd-empty { padding: 30px; text-align: center; color: var(--mut); font-weight: 700; }
     .rd-link { border: 0; background: none; color: #0369a1; font-weight: 800; padding: 0; }
     .rd-day { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--b); background: #f8fafc; flex-wrap: wrap; font-weight: 700; font-size: 13px; color: var(--mut); }
@@ -81,6 +82,7 @@
             <input type="date" id="rdFrom" class="num"><span data-to>إلى</span><span data-to><input type="date" id="rdTo" class="num"></span>
             <button type="button" class="rd-arrow" data-day="1" title="اللي بعده"><i class="fas fa-chevron-left"></i></button>
             <button type="button" class="rd-btn sec" id="rdToday" style="height:32px">النهارده</button>
+            <input type="search" id="rdOrder" class="num" placeholder="بحث برقم الطلب" style="width:150px" autocomplete="off">
         </div>
         <div class="rd-stats">
             <div class="rd-stat"><span>عدد الطلبات</span><b class="num" id="stOrders">0</b></div>
@@ -93,7 +95,7 @@
         <div class="rd-scroll" data-pane="sum"><table class="rd-table" id="rdSum"></table></div>
         <div class="rd-scroll d-none" data-pane="runs">
             <table class="rd-table">
-                <thead><tr><th>#</th><th>التاريخ</th><th>الطيار</th><th>الطلبات</th><th>التحصيل</th><th>العمولة</th><th>الصافي</th><th>بواسطة</th><th></th></tr></thead>
+                <thead><tr><th>الطلعة</th><th>التاريخ</th><th>الطيار</th><th>الطلبات</th><th>التحصيل</th><th>العمولة</th><th>الصافي</th><th>بواسطة</th><th></th></tr></thead>
                 <tbody id="rdRuns"></tbody>
             </table>
         </div>
@@ -127,12 +129,18 @@
     function sumRows() {
         if (!selected) return data.summary.map(x => ({ ...x, label: x.name, id: x.riderId }));
         if (data.days.length > 1) return data.days.map(x => ({ ...x, label: x.day.replaceAll('-', '/') }));
-        return [...lastRuns].reverse().map(x => ({ label: `تسليم ${x.runNo} · ${String(x.createdAt).slice(11, 16)}`, runs: 1, orders: x.ordersCount, total: x.ordersTotal, collect: x.collectTotal, commission: x.commission, net: x.net }));
+        return [...lastRuns].reverse().map(x => ({ label: `طلعة ${x.trip} · ${String(x.createdAt).slice(11, 16)}`, run: x, runs: 1, orders: x.ordersCount, total: x.ordersTotal, collect: x.collectTotal, commission: x.commission, net: x.net }));
     }
+    const hit = () => digits($('rdOrder').value).replace(/\D/g, '').replace(/^99(\d{8})$/, (m, n) => String(+n));
+    const ul = x => `<ul class="rd-orders">${x.orders.map(o => `<li class="${hit() && String(o.orderNo) === hit() ? 'hit' : ''}"><span class="num">#${esc(o.orderNo)}</span><span>${esc(o.customerName)}</span><span class="text-muted">${esc(o.customerAddress || '')}</span><span class="num ms-auto">${money(o.amount)}</span>${o.commission ? `<span class="num text-danger">-${money(o.commission)}</span>` : ''}</li>`).join('')}</ul>`;
+    /* تفاصيل سطر الملخص: يوم ← طلعاته بطلباتها، طلعة ← طلباتها */
+    const detail = x => x.run ? ul(x.run) : lastRuns.filter(r => String(r.createdAt).startsWith(x.day)).reverse()
+        .map(r => `<div class="rd-trip"><b>طلعة ${r.trip}</b> <span class="num">${String(r.createdAt).slice(11, 16)}</span> · ${r.ordersCount} طلب · <span class="num">${money(r.ordersTotal)}</span></div>${ul(r)}`).join('') || '<div class="text-muted">التفاصيل مش معروضة (الفترة فيها أكتر من 500 تسليم)</div>';
     function renderSum() {
         const rows = sumRows(), cells = x => `${KEYS.slice(0, 5).map(k => `<td class="num ${k === 'commission' ? 'text-danger' : ''}">${money(x[k])}</td>`).join('')}<td class="num text-success fw-bold">${money(x.net)}</td>`;
         $('rdSum').innerHTML = `<thead><tr><th>${!selected ? 'الطيار' : data.days.length > 1 ? 'اليوم' : 'التسليم'}</th><th>تسليمات</th><th>طلبات</th><th>الفواتير</th><th>التحصيل</th><th>العمولة</th><th>الصافي</th></tr></thead>
-            <tbody>${rows.map(x => `<tr ${x.id ? `class="rider" data-id="${x.id}" title="عرض الطيار ده بس"` : ''}><td><b>${esc(x.label)}</b></td>${cells(x)}</tr>`).join('') || '<tr><td colspan="7" class="rd-empty">مفيش تسليمات في الفترة دي.</td></tr>'}</tbody>
+            <tbody>${rows.map((x, i) => x.id ? `<tr class="rider" data-id="${x.id}" title="عرض الطيار ده بس"><td><b>${esc(x.label)}</b></td>${cells(x)}</tr>`
+                : `<tr class="rd-x" data-x="${i}" title="اضغط تشوف ${x.run ? 'الطلبات' : 'الطلعات'}"><td><b>${esc(x.label)}</b> <i class="fas fa-chevron-down small text-muted"></i></td>${cells(x)}</tr><tr class="rd-xd d-none"><td colspan="7">${detail(x)}</td></tr>`).join('') || '<tr><td colspan="7" class="rd-empty">مفيش تسليمات في الفترة دي.</td></tr>'}</tbody>
             ${rows.length > 1 ? `<tfoot><tr><td>الإجمالي</td>${cells(Object.fromEntries(KEYS.map(k => [k, total(data.summary, k)])))}</tr></tfoot>` : ''}`;
     }
     const period = () => ({ shift: 'الوردية المفتوحة', all: 'كل الأيام' })[$('rdPeriod').value] || ($('rdFrom').value === $('rdTo').value ? $('rdFrom').value : `${$('rdFrom').value} إلى ${$('rdTo').value}`).replaceAll('-', '/');
@@ -149,6 +157,7 @@
         $('rdRunsTitle').textContent = riderName();
         const q = new URLSearchParams(p === 'shift' ? { shift: 'open' } : p === 'all' ? {} : { from: $('rdFrom').value, to: $('rdTo').value });
         if (selected) q.set('rider_id', selected);
+        if (hit()) q.set('order', hit());
         const n = ++seq, d = await api('/api/pos/dispatch/runs?' + q);
         if (n !== seq) return; // فلتر أحدث اتغيّر في الأثناء
         data = d; const runs = lastRuns = d.runs;
@@ -156,9 +165,9 @@
         $('stComm').textContent = money(total(d.summary, 'commission')); $('stNet').textContent = money(total(d.summary, 'net'));
         $('rdMore').classList.toggle('d-none', !d.more || tab !== 'runs');
         renderSum();
-        $('rdRuns').innerHTML = runs.map(x => `<tr><td class="num">${x.runNo}</td><td class="num">${esc(String(x.createdAt).slice(0, 16))}</td>
+        $('rdRuns').innerHTML = runs.map(x => `<tr><td><b>طلعة ${x.trip}</b><div class="num small text-muted">#${x.runNo}</div></td><td class="num">${esc(String(x.createdAt).slice(0, 16))}</td>
             <td><b>${esc(x.riderName)}</b><div class="num small text-muted">${esc(x.riderPhone || '')}</div></td>
-            <td>${x.ordersCount} طلب<ul class="rd-orders">${x.orders.map(o => `<li><span class="num">#${esc(o.orderNo)}</span><span>${esc(o.customerName)}</span><span class="text-muted">${esc(o.customerAddress || '')}</span><span class="num ms-auto">${money(o.amount)}</span>${o.commission ? `<span class="num text-danger">-${money(o.commission)}</span>` : ''}</li>`).join('')}</ul></td>
+            <td>${x.ordersCount} طلب${ul(x)}</td>
             <td class="num">${money(x.collectTotal)}</td><td class="num text-danger">${money(x.commission)}</td><td class="num text-success fw-bold">${money(x.net)}</td><td>${esc(x.createdBy || '')}</td><td><button class="rd-link" data-print="${x.id}" type="button"><i class="fas fa-print"></i> طباعة</button></td></tr>`).join('')
             || '<tr><td colspan="9" class="rd-empty">مفيش تسليمات لسه.</td></tr>';
     }
@@ -186,7 +195,9 @@
     const load = () => loadRuns().catch(err => Swal.fire('خطأ', err.message, 'error'));
     const pick = id => { selected = id; renderRiders(); load(); };
     $('rdRider').onchange = e => pick(Number(e.target.value) || null);
-    $('rdSum').addEventListener('click', e => { const row = e.target.closest('[data-id]'); if (row) pick(Number(row.dataset.id)); });
+    $('rdSum').addEventListener('click', e => { const row = e.target.closest('[data-id]'); if (row) return pick(Number(row.dataset.id));
+        const x = e.target.closest('[data-x]'); if (x) { x.classList.toggle('open'); x.nextElementSibling.classList.toggle('d-none'); } });
+    let oT = 0; $('rdOrder').addEventListener('input', () => { clearTimeout(oT); oT = setTimeout(() => { if (hit()) document.querySelector('[data-tab="runs"]').click(); load(); }, 350); });
     document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
         tab = b.dataset.tab;
         document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));

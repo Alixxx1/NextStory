@@ -71,6 +71,10 @@ class DeliveryRunController extends Controller
         $query = DB::table('delivery_runs')->when($request->integer('rider_id'), fn ($q, $id) => $q->where('rider_id', $id))
             ->when($request->query('shift') === 'open', fn ($q) => $q->where('shift_id', (int) DB::table('pos_shifts')->where('status', 'open')->max('id')))
             ->when($from, fn ($q) => $q->where('created_at', '>=', "{$from} 00:00:00"))->when($to, fn ($q) => $q->where('created_at', '<=', "{$to} 23:59:59"));
+        // بحث برقم الطلب (أو كود الطيار المطبوع 99 + الرقم 8 خانات)
+        $order = preg_replace('/\D/', '', strtr((string) $request->query('order'), ['٠' => 0, '١' => 1, '٢' => 2, '٣' => 3, '٤' => 4, '٥' => 5, '٦' => 6, '٧' => 7, '٨' => 8, '٩' => 9]));
+        if (strlen($order) === 10 && str_starts_with($order, '99')) $order = ltrim(substr($order, 2), '0');
+        if ($order !== '') $query->whereIn('id', DB::table('delivery_run_items')->where('order_no', $order)->select('run_id'));
         // الملخص من كل التسليمات (مش من الـ 500 المعروضين بس)
         $sums = 'count(*) runs, sum(orders_count) orders, sum(orders_total) total, sum(collect_total) collect, sum(commission_total) commission, sum(net_total) net';
         $row = fn ($r) => array_map('floatval', ['runs' => $r->runs, 'orders' => $r->orders, 'total' => $r->total, 'collect' => $r->collect, 'commission' => $r->commission, 'net' => $r->net]);
@@ -92,8 +96,16 @@ class DeliveryRunController extends Controller
             ->whereIn('i.run_id', $runs->pluck('id'))->orderBy('i.id')->get(['i.run_id', 'i.order_no', 'i.amount', 'i.collect', 'i.commission', 's.customer_name', 's.customer_address'])
             ->groupBy('run_id');
 
+        // رقم الطلعة لكل طيار في يومه (أول تسليم في اليوم = طلعة 1)
+        $trip = [];
+        if ($runs->isNotEmpty()) {
+            $n = [];
+            DB::table('delivery_runs')->whereIn('rider_id', $runs->pluck('rider_id')->unique())
+                ->whereBetween('created_at', [substr((string) $runs->min('created_at'), 0, 10) . ' 00:00:00', substr((string) $runs->max('created_at'), 0, 10) . ' 23:59:59'])
+                ->orderBy('id')->get(['id', 'rider_id', 'created_at'])->each(function ($x) use (&$n, &$trip) { $k = $x->rider_id . '|' . substr((string) $x->created_at, 0, 10); $trip[$x->id] = $n[$k] = ($n[$k] ?? 0) + 1; });
+        }
         return $runs->map(fn ($r) => [
-            'id' => (int) $r->id, 'runNo' => (int) $r->run_no, 'riderName' => $r->rider_name, 'riderPhone' => $r->rider_phone,
+            'id' => (int) $r->id, 'runNo' => (int) $r->run_no, 'trip' => $trip[$r->id] ?? 1, 'riderName' => $r->rider_name, 'riderPhone' => $r->rider_phone,
             'ordersCount' => (int) $r->orders_count, 'ordersTotal' => (float) $r->orders_total, 'collectTotal' => (float) $r->collect_total,
             'commission' => (float) $r->commission_total, 'net' => (float) $r->net_total, 'notes' => $r->notes,
             'createdBy' => $r->created_by, 'createdAt' => (string) $r->created_at,
@@ -115,7 +127,14 @@ class DeliveryRunController extends Controller
         return response()->json(['orders' => $rows->map(fn ($r) => [
             'orderNo' => $r->order_no, 'customerName' => $r->customer_name, 'customerAddress' => $r->customer_address, 'zone' => $r->customer_zone,
             'customerCode' => (string) $r->code, 'total' => (float) $r->net_value, 'time' => substr((string) $r->created_at, 11, 5),
-        ])]);
+        ])->concat(($this->siteOrders()?->get() ?? collect())->map(fn ($s) => ['orderNo' => $s->order_no, 'customerName' => $s->name, 'customerAddress' => $s->address, 'zone' => $s->zone,
+            'customerCode' => '', 'total' => (float) $s->total, 'time' => substr((string) $s->placed_at, 11, 5), 'site' => true]))->values()]);
+    }
+
+    /** طلبات الموقع اللي لسه ما خرجتش (فاتورتها بتتسجل وقت التسليم للطيار) */
+    private function siteOrders()
+    {
+        return \App\Support\SiteOrders::on() ? DB::table('site_orders')->whereNull('invoice_id')->whereIn('status', ['new', 'seen', 'ready'])->whereNotNull('order_no')->orderByDesc('id')->limit(100) : null;
     }
 
     /** البحث عن طلب بالكود اللي اتعمله سكان (D44 أو 44) */
@@ -123,6 +142,12 @@ class DeliveryRunController extends Controller
     {
         $no = $this->orderNo((string) $request->query('code'));
         $inv = $no ? DB::table('sales_invoices')->where('order_no', $no)->where('status', 'closed')->orderByDesc('id')->first() : null;
+        if (!$inv && $no && ($s = $this->siteOrders()?->where('order_no', $no)->first())) { // طلب الموقع: رقم سالب لحد ما الفاتورة تتسجل وقت الحفظ
+            $zone = trim(explode(' - ', (string) $s->zone)[0]);
+            return response()->json(['ok' => true, 'order' => ['id' => -$s->id, 'orderNo' => $s->order_no, 'customerCode' => '', 'customerName' => $s->name, 'customerPhone' => $s->phone,
+                'customerAddress' => $s->address, 'total' => (float) $s->total, 'collect' => $s->pay_method === 'cash' ? (float) $s->total : 0.0, 'paymentType' => 'cash', 'zone' => $s->zone,
+                'zoneCommission' => (float) ($zone !== '' ? DB::table('delivery_zones')->where('name', $zone)->value('rider_commission') : 0), 'site' => true]]);
+        }
         if (!$inv) {
             return response()->json(['ok' => false, 'message' => "مفيش فاتورة برقم {$no}."], 404);
         }
@@ -157,7 +182,16 @@ class DeliveryRunController extends Controller
         return DB::transaction(function () use ($d, $shift) {
             $rider = DB::table('delivery_riders')->where('id', $d['rider_id'])->first();
             $commissions = collect($d['orders'])->mapWithKeys(fn ($o) => [$o['id'] => Money::p($o['commission'] ?? 0)]);
-            $invoices = DB::table('sales_invoices')->whereIn('id', $commissions->keys())->lockForUpdate()->get()->keyBy('id');
+            $invoices = DB::table('sales_invoices')->whereIn('id', $commissions->keys()->filter(fn ($k) => $k > 0)->all())->lockForUpdate()->get()->keyBy('id');
+            foreach ($invoices as $inv) if ($error = $this->blocked($inv)) return response()->json(['ok' => false, 'message' => "طلب {$inv->order_no}: {$error}"], 422);
+            foreach ($commissions->filter(fn ($c, $k) => $k < 0) as $k => $c) { // طلب الموقع: الفاتورة بتتسجل دلوقتي (خصم المخزن + المبيعات)، ولو فشلت التسليم كله بيرجع
+                $s = DB::table('site_orders')->find(-$k) ?? abort(422, 'طلب الموقع ده مش موجود.');
+                [$res, $invId] = \App\Support\SiteOrders::invoice($s);
+                abort_unless($res['ok'], 422, 'طلب ' . ($s->order_no ?: $s->code) . ': ' . ($res['message'] ?? 'تعذر تسجيل الفاتورة.'));
+                $inv = DB::table('sales_invoices')->find($invId);
+                if ($error = $this->blocked($inv)) abort(422, "طلب {$inv->order_no}: {$error}");
+                $invoices[$inv->id] = $inv; $commissions[$inv->id] = $c; unset($commissions[$k]); $site = true;
+            }
 
             [$totalP, $collectP, $commP] = [0, 0, 0];
             foreach ($commissions as $id => $c) {
@@ -205,6 +239,8 @@ class DeliveryRunController extends Controller
                 \App\Models\SalesInvoice::with('items')->whereIn('id', $invoices->keys())->orderBy('id')->get()
                     ->each(fn ($inv, $k) => \App\Support\WhatsApp::queueInvoice($inv, $rider, $k ? random_int(60, 120) : 0));
             }
+
+            !empty($site) && \App\Support\SiteOrders::later(); // "خرج مع الطيار" يوصل للعميل في الخلفية
 
             return response()->json(['ok' => true, 'runNo' => $runNo, 'net' => Money::egp($collectP - $commP), 'commission' => Money::egp($commP),
                 'run' => $this->formatRuns(DB::table('delivery_runs')->where('id', $runId)->get())[0]]);

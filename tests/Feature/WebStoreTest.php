@@ -224,6 +224,71 @@ class WebStoreTest extends TestCase
         $this->assertSame('خضار', $item->fresh()->category->name, 'قسم جديد بيتعمل في الفرع');
     }
 
+    /** الفرع بيدير تصنيفات الموقع من برنامجه بتوكن المزامنة (نفس عمليات موقع التاجر)، والفرع اللي من غير موقع ما يوصلش */
+    public function test_branch_manages_site_categories_with_its_sync_token(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        DB::table('hq_stores')->where('store_uuid', 'sa')->update(['tier' => 'cloud_pro', 'status' => 'active', 'sync_api_token' => 'tok-sa', 'app_version' => '1.0.37']);
+        DB::table('hq_stores')->where('store_uuid', 'sb')->update(['tier' => 'cloud_pro', 'status' => 'active', 'sync_api_token' => 'tok-sb', 'website' => false]);
+        $api = fn ($tok, $m, $p, $d = []) => $this->withToken($tok)->json($m, 'http://localhost/api/cloud/web/' . $p, $d);
+        $api('tok-sa', 'GET', 'cats')->assertOk()->assertJsonCount(1, 'cats');
+        $api('tok-sa', 'GET', 'cat-items?cat=' . urlencode('بقالة'))->assertOk()->assertJsonCount(4, 'items');
+        $api('tok-sa', 'POST', 'item-fix', ['item' => 1, 'category' => 'منظفات', 'by' => 'كاشير'])->assertOk();
+        $this->assertSame('منظفات', DB::table('web_items')->where('store_uuid', 'sa')->where('local_id', 1)->value('category'));
+        $api('tok-sa', 'POST', 'cat-image', ['cat' => 'منظفات', 'file' => \Illuminate\Http\UploadedFile::fake()->image('c.jpg')])->assertOk();
+        $this->assertNotNull(DB::table('web_categories')->where('store_uuid', 'sa')->where('name', 'منظفات')->value('image'));
+        $api('tok-sb', 'GET', 'cats')->assertStatus(403);
+        $api('bad', 'GET', 'cats')->assertStatus(401);
+    }
+
+    /** صفحة المنتجات: من غير قفل WEB_MATCH، فلاتر، و"ربط" = صورة + نشر، و"شيله"؛ ونفس الشيء من الفرع بتوكنه */
+    public function test_products_page_links_item_with_photo_and_unlinks_it(): void
+    {
+        $this->withoutMiddleware(\App\Http\Middleware\VerifyCsrfToken::class);
+        \Illuminate\Support\Facades\Storage::fake('public');
+        config(['license.web_match' => false]);
+        $mid = DB::table('hq_merchants')->insertGetId(['name' => 'تاجر', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('hq_stores')->where('store_uuid', 'sa')->update(['merchant_id' => $mid, 'tier' => 'cloud_pro', 'status' => 'active', 'sync_api_token' => 'tok-sa']);
+        DB::table('cloud_users')->insert(['merchant_id' => $mid, 'name' => 'boss', 'username' => 'boss', 'password' => bcrypt('secret1'), 'role' => 'owner', 'permissions' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+        $this->post('/cloud/login', ['username' => 'boss', 'password' => 'secret1']);
+        $shown = fn () => WebShop::items(DB::table('web_shops')->where('store_uuid', 'sa')->first())->pluck('id')->map(fn ($i) => (int) $i)->sort()->values()->all();
+
+        $this->get('/cloud/store/products')->assertOk();
+        $this->getJson('/cloud/api/store/products?f=off')->assertOk()->assertJsonPath('rows.0.id', 3)->assertJsonPath('stats.off', 1);
+        $this->postJson('/cloud/api/store/products/link', ['id' => 3])->assertStatus(422); // من غير صورة لازم يصوّره
+        $url = $this->post('/cloud/api/store/products/link', ['id' => 3, 'file' => \Illuminate\Http\UploadedFile::fake()->image('p.jpg', 800, 800)], ['Accept' => 'application/json'])->assertOk()->json('url');
+        $this->assertStringStartsWith('/storage/web/', $url);
+        $this->assertSame([1, 2, 3, 4], $shown());
+        $this->postJson('/cloud/api/store/products/update', ['ids' => [3], 'do' => 'unpublish'])->assertOk();
+        $this->assertSame([1, 2, 4], $shown());
+        $this->getJson('/cloud/api/store/products?f=img')->assertJsonPath('total', 1);
+
+        // الفرع: ربط تاني بالصورة اللي موجودة
+        $this->withToken('tok-sa')->postJson('http://localhost/api/cloud/web/products-link', ['id' => 3])->assertOk();
+        $this->assertSame([1, 2, 3, 4], $shown());
+        $this->withToken('tok-sa')->getJson('http://localhost/api/cloud/web/products?f=on')->assertOk()->assertJsonPath('total', 4);
+    }
+
+    /** توحيد الأقسام: الموقع بيدي الفرع قسم كل صنف، والفرع بيعمل الناقص وينقل الأصناف مرة واحدة من غير ما يلمس الباقي */
+    public function test_branch_takes_site_categories_for_its_items_once(): void
+    {
+        DB::table('hq_stores')->where('store_uuid', 'sa')->update(['tier' => 'cloud_pro', 'status' => 'active', 'sync_api_token' => 'tok-sa']);
+        DB::table('web_items')->updateOrInsert(['store_uuid' => 'sa', 'local_id' => 1], ['category' => 'أرز ومكرونة']);
+        DB::table('web_items')->updateOrInsert(['store_uuid' => 'sa', 'local_id' => 2], ['category' => 'بقالة']);
+        $map = $this->withToken('tok-sa')->getJson('http://localhost/api/cloud/web/cat-map')->assertOk()->json('map');
+        $this->assertEqualsCanonicalizing([[1, 'أرز ومكرونة'], [2, 'بقالة']], $map);
+
+        $grocery = \App\Models\Category::create(['name' => 'بقالة']);
+        foreach ([1 => null, 2 => $grocery->id, 3 => $grocery->id] as $id => $cat)
+            DB::table('items')->insert(['id' => $id, 'uuid' => "u$id", 'name' => "صنف $id", 'qty' => 5, 'retail_price' => 10, 'category_id' => $cat, 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame([1, 1], \App\Support\SiteOrders::unifyCats($map), 'صنف 1 اتنقل لقسم جديد، وصنف 2 في قسمه أصلاً');
+        $rice = \App\Models\Category::where('name', 'أرز ومكرونة')->value('id');
+        $this->assertEquals([$rice, $grocery->id, $grocery->id], DB::table('items')->orderBy('id')->pluck('category_id')->all());
+        $this->assertEquals(5, DB::table('items')->where('id', 1)->value('qty'));
+        $this->assertSame([0, 0], \App\Support\SiteOrders::unifyCats($map), 'المرة التانية ما بتعملش حاجة');
+        $this->withToken('bad')->getJson('http://localhost/api/cloud/web/cat-map')->assertStatus(401);
+    }
+
     /** مواعيد التوصيل: برّه المواعيد العميل بيختار ساعة النهارده (قبل الفتح) أو بكرا، والميعاد بيوصل للفرع في الملاحظة */
     public function test_order_outside_delivery_hours_picks_a_time_for_the_next_opening(): void
     {
@@ -334,6 +399,60 @@ class WebStoreTest extends TestCase
         $this->assertSame(1, DB::table('sales_invoices')->count(), 'نفس الطلب ما يتسجلش فاتورتين');
         $this->assertSame([150.0, 7.0], [(float) DB::table('sales_invoices')->value('net_value'), (float) DB::table('items')->where('id', 1)->value('qty')]);
         $this->assertSame('منى', DB::table('sales_invoices')->value('customer_name'));
+    }
+
+    /** إلغاء طلب الموقع من الفرع: السبب بيوصل صفحة العميل ورسالة واتساب بتستنى في الطابور (وضع برنامج واتساب) */
+    public function test_cancelling_site_order_queues_whatsapp_for_customer(): void
+    {
+        config(['license.store_enabled' => true]);
+        $this->withoutMiddleware(\App\Http\Middleware\VerifyCsrfToken::class);
+        DB::table('hq_stores')->where('store_uuid', 'sa')->update(['tier' => 'cloud_pro', 'status' => 'active', 'sync_api_token' => 'tok-sa']);
+        \App\Support\SystemSettings::putMany(['whatsapp_mode' => 'app']);
+        $this->postJson($this->shop('a', '/checkout'), ['name' => 'منى', 'phone' => '01012345678', 'address' => 'شارع 9', 'zone' => 'b7', 'items' => [['i' => 1, 'q' => 2]]])->assertOk();
+        \App\Support\SiteOrders::pull($this->withToken('tok-sa')->postJson('http://localhost/api/cloud/sync', ['web_since' => '2000-01-01'])->json('web_orders'));
+        $so = DB::table('site_orders')->first();
+        $this->withSession(['pos_user' => ['id' => 9, 'full_name' => 'سارة', 'role' => 'branch_admin', 'permissions' => ['*']]])
+            ->postJson('/api/site/orders/' . $so->id, ['status' => 'cancelled', 'note' => 'الرز خلص'])->assertOk();
+        $m = DB::table('whatsapp_messages')->where('kind', 'site_cancel')->first();
+        $this->assertSame('201012345678', $m->to);
+        $this->assertStringContainsString('الرز خلص', $m->message);
+    }
+
+    public function test_printed_site_order_is_received_and_rider_scan_invoices_it_once(): void
+    {
+        config(['license.store_enabled' => true]);
+        $this->withoutMiddleware(\App\Http\Middleware\VerifyCsrfToken::class);
+        DB::table('hq_stores')->where('store_uuid', 'sa')->update(['tier' => 'cloud_pro', 'status' => 'active', 'sync_api_token' => 'tok-sa']);
+        DB::table('sequences')->updateOrInsert(['key' => 'sales_invoice'], ['value' => 3000]);
+        \App\Support\SystemSettings::putMany(['site_on_arrival' => 'print']);
+        $this->postJson($this->shop('a', '/checkout'), ['name' => 'منى', 'phone' => '01012345678', 'address' => 'شارع 9', 'zone' => 'b7', 'items' => [['i' => 1, 'q' => 2]]])->assertOk();
+        \App\Support\SiteOrders::pull($this->withToken('tok-sa')->postJson('http://localhost/api/cloud/sync', ['web_since' => '2000-01-01'])->json('web_orders'));
+        $so = DB::table('site_orders')->first();
+        $this->assertSame(['3001', 'pending', 'new'], [$so->order_no, $so->print_state, $so->status]);
+        $shift = DB::table('pos_shifts')->insertGetId(['uuid' => 's1', 'shift_no' => 1, 'status' => 'open', 'shift_date' => now()->toDateString(), 'started_at' => now(), 'started_time_label' => '10:00', 'started_by_name' => 'admin', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('items')->insert(['id' => 1, 'uuid' => 'u1', 'name' => 'رز', 'qty' => 10, 'retail_price' => 40, 'unit' => 'قطعة', 'created_at' => now(), 'updated_at' => now()]);
+        $user = fn () => $this->withSession(['pos_user' => ['id' => 9, 'full_name' => 'سارة', 'role' => 'branch_admin', 'permissions' => ['*'], 'shift_id' => $shift]]);
+
+        // الورقة اتطبعت لوحدها = المحل استلم الطلب وبيتجهّز، وعليها باركود الطيار
+        $jobs = $user()->postJson('/api/pos/print-jobs/claim')->assertOk()->json('jobs');
+        $this->assertSame('9900003001', $jobs[0]['prints'][0][0]['dispatchCode']);
+        $so = DB::table('site_orders')->first();
+        $this->assertSame(['ready', true], [$so->status, (bool) $so->dirty]);
+        $this->assertNotNull($so->seen_at);
+
+        // في قايمة التسليم للطيار، والسكان بيلاقيه، والحفظ بيسجل الفاتورة (خصم المخزن) والطلب يخرج
+        $this->assertSame(true, collect($user()->getJson('/api/pos/dispatch/pending')->json('orders'))->firstWhere('orderNo', '3001')['site'] ?? null);
+        $this->assertSame(-$so->id, $user()->getJson('/api/pos/dispatch/order?code=9900003001')->assertOk()->json('order.id'));
+        $rider = $user()->postJson('/api/pos/riders/save', ['name' => 'وليد', 'default_commission' => 5])->assertOk()->json('rider.id');
+        $user()->postJson('/api/pos/dispatch', ['rider_id' => $rider, 'orders' => [['id' => -$so->id, 'commission' => 5]]])->assertOk();
+        $inv = DB::table('sales_invoices')->first();
+        $so = DB::table('site_orders')->first();
+        $this->assertSame(['3001', 'توصيل', 8.0], [$inv->order_no, $inv->order_type, (float) DB::table('items')->where('id', 1)->value('qty')]);
+        $this->assertSame(['out', '3001', (int) $inv->id], [$so->status, $so->invoice_no, (int) $so->invoice_id]);
+        $this->assertNotNull($inv->delivery_run_id);
+        $user()->getJson('/api/pos/dispatch/order?code=9900003001')->assertStatus(422); // اتسلّم قبل كده
+        $this->assertNull(collect($user()->getJson('/api/pos/dispatch/pending')->json('orders'))->firstWhere('orderNo', '3001'));
+        $this->assertSame(1, DB::table('sales_invoices')->count());
     }
 
     public function test_site_order_takes_next_invoice_number_and_customer_can_add_until_it_leaves(): void

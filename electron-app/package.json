@@ -1,7 +1,7 @@
 {
   "name": "nextstore-desktop",
   "productName": "NextStore POS",
-  "version": "1.0.37",
+  "version": "1.0.38",
   "description": "NextStore POS",
   "main": "main.js",
   "author": "NextStore",

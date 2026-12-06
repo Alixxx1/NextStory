@@ -221,7 +221,7 @@ class SupplierController extends Controller
                 'paid' => (float) $inv->paid,
                 'notes' => $inv->notes ?? '',
                 'user' => $inv->user_name ?: 'مدير الفرع',
-                'shiftOpen' => (bool) $inv->shift_open,
+                'shiftOpen' => !\App\Support\ShiftLock::closed($inv->created_at, $inv->shift_id),
                 'items' => $inv->items->map(fn ($item) => [
                     'name' => $item->name,
                     'quantity' => (float) $item->quantity,
@@ -292,6 +292,7 @@ class SupplierController extends Controller
 
             $rawId = !empty($data['id']) ? preg_replace('/^tx-/', '', (string) $data['id']) : null;
             $editingTx = ($rawId && is_numeric($rawId)) ? SupplierTransaction::withTrashed()->find((int) $rawId) : null;
+            if ($editingTx && ($locked = \App\Support\ShiftLock::guard($editingTx->created_at, null, 'السند ده'))) return $locked;
 
             $type = $data['type'];
             $amount = $type === 'note' ? 0 : (float) ($data['amount'] ?? 0);
@@ -380,6 +381,7 @@ class SupplierController extends Controller
         return DB::transaction(function () use ($id) {
             $cleanId = preg_replace('/^tx-/', '', (string) $id);
             $tx = SupplierTransaction::findOrFail($cleanId);
+            if ($locked = \App\Support\ShiftLock::guard($tx->created_at, null, 'السند ده')) return $locked;
             $supplierId = $tx->supplier_id;
 
             Safe::move($tx->source, -(['payment' => -1, 'collection' => 1, 'refund' => 1][$tx->type] ?? 0) * (float) $tx->amount, "حذف سند مورد {$tx->ref_no}");

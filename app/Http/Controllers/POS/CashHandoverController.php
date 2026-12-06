@@ -45,7 +45,7 @@ class CashHandoverController extends Controller
         $r = DB::table('cash_handovers')->whereNull('deleted_at')->find($id);
         $shift = PosAuth::openShift();
 
-        return $r && (PosAuth::isManager() || ($shift && $r->shift_id == $shift->id && $r->user_name === PosAuth::name())) ? $r : null;
+        return $r && !\App\Support\ShiftLock::closed($r->created_at, $r->shift_id) && (PosAuth::isManager() ||($shift && $r->shift_id == $shift->id && $r->user_name === PosAuth::name())) ? $r : null;
     }
 
     public function store(Request $request)

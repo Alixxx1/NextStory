@@ -14,6 +14,12 @@
     .ws-it .r { display: grid; grid-template-columns: 40px minmax(0, 1fr) 150px 96px 22px; align-items: center; gap: 8px; background: #fff; border-bottom: 1px solid #f1f5f9; padding: 6px 8px; }
     .ws-it img, .ws-it .ph { width: 40px; height: 40px; object-fit: contain; border-radius: 6px; background: #f8fafc; } .ws-it .n { font-weight: 700; font-size: 14px; overflow-wrap: anywhere; } .ws-it .n small { display: block; color: var(--muted); font: 12px Arial; }
     .ws-it input, .ws-it select { height: 36px; border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; font: inherit; font-size: 16px; min-width: 0; background: #fff; }
+    .ws-it .r { transition: opacity .3s, transform .3s; } .ws-it .r.gone { opacity: 0; transform: translateX(-24px); }
+    .ws-ask { position: fixed; inset: 0; z-index: 50; background: rgba(15,23,42,.45); display: grid; place-items: center; padding: 16px; }
+    .ws-ask .bx { background: #fff; border-radius: 8px; padding: 16px; width: min(420px, 100%); display: grid; gap: 10px; } .ws-ask small { color: var(--muted); }
+    .ws-ask .im { display: flex; align-items: center; gap: 10px; } .ws-ask .im img, .ws-ask .im span { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+    .ws-ask input { height: 42px; border: 1px solid var(--line); border-radius: 6px; padding: 0 10px; font: inherit; font-size: 16px; } .ws-ask .ac { display: flex; gap: 8px; }
+    @media (prefers-reduced-motion: reduce) { .ws-it .r { transition: none; } }
     .ws-it .st { font-style: normal; font-weight: 800; text-align: center; } .ws-it .st.ok { color: var(--green); } .ws-it .st.no { color: var(--red); } .ws-it .st.run { color: var(--muted); }
     @media (max-width: 640px) { .ws-it .r { grid-template-columns: 40px minmax(0, 1fr) 90px; } .ws-it .r input { grid-column: 1 / 3; grid-row: 2; } .ws-it .r select { grid-column: 3; grid-row: 2; } .ws-it .r .st { grid-column: 3; grid-row: 1; justify-self: end; } }
     .ws-tabs em { font-style: normal; background: var(--red); color: #fff; border-radius: 9px; padding: 0 6px; font: 800 11px/18px Arial; margin-inline-start: 4px; }
@@ -81,6 +87,7 @@
 <header class="lc-top sp-top">
     <a class="sp-back" href="/cloud" aria-label="رجوع"><i class="fa-solid fa-arrow-right"></i></a>
     <b style="flex:1;text-align:center;font-size:17px">المتجر الإلكتروني</b>
+    <a class="btn-w" href="/cloud/store/products" style="height:34px;display:inline-flex;align-items:center;padding:0 12px;text-decoration:none">المنتجات</a>
     @if (config('license.web_match'))<a class="btn-w" href="/cloud/store/pick" style="height:34px;display:inline-flex;align-items:center;padding:0 12px;text-decoration:none">أصناف الموقع</a>@endif
     <select id="shop" class="sl-store"></select>
 </header>
@@ -255,27 +262,35 @@ function drawCats() {
     $('main').innerHTML = `<div class="ws-tip">القسم اللي من غير صورة <b>مش بيظهر في الموقع</b> (أصنافه بتظهر في البحث وكل المنتجات). اضغط على القسم عشان تصلّح قسم أو وحدة أي صنف فيه.</div>`
         + (miss ? `<div class="ws-warn">${miss} قسم من غير صورة: ضيف صورة عشان يظهروا في الموقع</div>` : '')
         + `<div class="ws-cats">${C.cats.map(c => `<div class="ws-cat ${c.image ? '' : 'miss'}" data-c="${esc(c.name)}"><button class="im" data-cimg>${c.image ? `<img src="${esc(c.image)}" alt="">` : '<span>+ صورة</span>'}</button>
-            <button class="nm" data-copen><b>${esc(c.name)}</b><small>${c.n} صنف${c.image ? '' : ' · مش ظاهر في الموقع'}</small></button><button class="btn-w" data-cren>تغيير الاسم</button></div>`).join('')}
+            <button class="nm" data-copen><b>${esc(c.name)}</b><small>${c.n} صنف${c.image ? '' : ' · مش ظاهر في الموقع'}</small></button><button class="btn-w" data-cren>تعديل</button></div>`).join('')}
             ${C.none ? `<div class="ws-cat miss" data-c=""><span class="im"><span>؟</span></span><button class="nm" data-copen><b>من غير قسم</b><small>${C.none} صنف</small></button></div>` : ''}</div>`;
 }
 async function openCat(name) {
     cOpen = name; $('main').innerHTML = '<div class="lc-empty"><i class="fa-solid fa-spinner fa-spin"></i></div>';
     try { cItems = (await api(`/cloud/api/store/cats/items?shop=${shop}&cat=${encodeURIComponent(name)}`)).items; } catch (x) { return toast(x.message, 1); }
     const units = C.units, names = C.cats.map(c => c.name);
-    $('main').innerHTML = `<div class="ws-ch"><button class="btn-w" data-cback>رجوع للتصنيفات</button><b>${esc(name || 'من غير قسم')}</b><small>${cItems.length} صنف</small></div>
-        <datalist id="catList">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
-        <div class="ws-tip">غيّر القسم أو الوحدة وبيتحفظ على طول. القسم الجديد يتكتب بإيدك لو مش في القايمة.</div>
+    const opts = c => (c && !names.includes(c) ? [c, ...names] : names).map(n => `<option ${n === c ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    $('main').innerHTML = `<div class="ws-ch"><button class="btn-w" data-cback>رجوع للتصنيفات</button><b>${esc(name || 'من غير قسم')}</b><small id="ciCount">${cItems.length} صنف</small></div>
+        <div class="ws-tip">غيّر القسم أو الوحدة وبيتحفظ على طول، والصنف اللي يتنقل بيتشال من هنا.</div>
         <div class="ws-it">${cItems.map(i => `<div class="r" data-i="${i.id}">${i.image ? `<img src="${esc(i.image)}" alt="">` : '<span class="ph"></span>'}<div class="n">${esc(i.name)}<small>${money(i.price)} ج.م</small></div>
-            <input list="catList" data-ic value="${esc(i.category || '')}" placeholder="القسم"><select data-iu>${(units.includes(i.unit) ? units : [i.unit, ...units]).map(u => `<option ${u === i.unit ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select><i class="st"></i></div>`).join('') || '<div class="lc-empty">مفيش أصناف.</div>'}</div>`;
+            <select data-ic>${i.category ? '' : '<option value="" selected>من غير قسم</option>'}${opts(i.category)}<option value="+">+ قسم جديد…</option></select><select data-iu>${(units.includes(i.unit) ? units : [i.unit, ...units]).map(u => `<option ${u === i.unit ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select><i class="st"></i></div>`).join('') || '<div class="lc-empty">مفيش أصناف.</div>'}</div>`;
 }
 $('main').addEventListener('change', async e => {
     if (tab !== 'cats') return;
     const t = e.target, r = t.closest('[data-i]'); if (!r || !(t.matches('[data-ic]') || t.matches('[data-iu]'))) return;
     const it = cItems.find(x => x.id === +r.dataset.i), body = { shop, item: it.id };
-    if (t.matches('[data-ic]')) { const v = t.value.trim(); if (!v || v === it.category) return; body.category = v; } else body.unit = t.value;
+    if (t.matches('[data-ic]')) {
+        let v = t.value; if (v === '+') v = (prompt('اسم القسم الجديد:') || '').trim();
+        if (!v || v === it.category) { t.value = it.category || ''; return; } body.category = v;
+    } else body.unit = t.value;
     const st = r.querySelector('.st'); st.className = 'st run'; st.textContent = '…';
-    try { const d = await api('/cloud/api/store/cats/item', body); Object.assign(it, body.category ? { category: body.category } : { unit: body.unit }); st.className = 'st ok'; st.textContent = '✓'; st.title = d.message; toast(d.message); }
-    catch (x) { st.className = 'st no'; st.textContent = '!'; toast(x.message, 1); }
+    try {
+        await api('/cloud/api/store/cats/item', body); st.className = 'st ok'; st.textContent = '✓';
+        if (!body.category) { it.unit = body.unit; return toast('اتحفظت الوحدة'); }
+        toast(`«${it.name}» اتنقل لقسم ${body.category}`); cItems = cItems.filter(x => x !== it);
+        r.classList.add('gone'); setTimeout(() => r.remove(), 300); $('ciCount').textContent = cItems.length + ' صنف';
+        if (!C.cats.some(c => c.name === body.category)) C.cats.push({ name: body.category, n: 0, image: null });
+    } catch (x) { st.className = 'st no'; st.textContent = '!'; t.value = it.category || ''; toast(x.message, 1); }
 });
 $('main').addEventListener('click', async e => {
     if (tab !== 'cats') return;
@@ -284,12 +299,26 @@ $('main').addEventListener('click', async e => {
     const name = t.closest('[data-c]') ? t.closest('[data-c]').dataset.c : null;
     if (t.hasAttribute('data-copen')) return openCat(name);
     if (t.hasAttribute('data-cimg')) { $('cfile').dataset.cat = name; return $('cfile').click(); }
-    if (t.hasAttribute('data-cren')) {
-        const to = (prompt(`الاسم الجديد لقسم «${name}» (بيتغير في الموقع، وفي الكاشير لما يتحدّث):`, name) || '').trim();
-        if (!to || to === name) return;
-        try { toast((await api('/cloud/api/store/cats/rename', { shop, from: name, to })).message); cats(); } catch (x) { toast(x.message, 1); }
-    }
+    if (t.hasAttribute('data-cren')) editCat(C.cats.find(c => c.name === name));
 });
+/* تعديل القسم: الصورة والاسم، والاسم الجديد بيتطبّق على كل أصنافه */
+function editCat(c) {
+    const w = document.createElement('div'); w.className = 'ws-ask';
+    const draw = () => w.innerHTML = `<div class="bx"><b>تعديل القسم</b><small>الاسم الجديد بيتطبّق على كل أصناف القسم (${c.n} صنف) في الموقع والكاشير</small>
+        <div class="im">${c.image ? `<img src="${esc(c.image)}" alt="">` : '<span>من غير صورة</span>'}<button class="btn-w" data-eimg>${c.image ? 'تغيير الصورة' : 'ضيف صورة'}</button></div>
+        <input data-en value="${esc(c.name)}" maxlength="80"><div class="ac"><button class="btn-g" data-esave>حفظ</button><button class="btn-w" data-eclose>رجوع</button></div></div>`;
+    draw(); document.body.appendChild(w); w.querySelector('[data-en]').focus();
+    w.onclick = async e => {
+        const b = e.target.closest('button');
+        if (e.target === w || (b && b.hasAttribute('data-eclose'))) return w.remove();
+        if (b && b.hasAttribute('data-eimg')) { $('cfile').dataset.cat = c.name; $('cfile').onDone = img => { c.image = img; draw(); }; return $('cfile').click(); }
+        if (!b || !b.hasAttribute('data-esave')) return;
+        const to = w.querySelector('[data-en]').value.trim(); if (!to) return toast('اكتب اسم القسم', 1);
+        if (to === c.name) { w.remove(); return cats(); }
+        b.disabled = true;
+        try { toast((await api('/cloud/api/store/cats/rename', { shop, from: c.name, to })).message); w.remove(); cats(); } catch (x) { b.disabled = false; toast(x.message, 1); }
+    };
+}
 
 /* التعديلات بتتحفظ في D، والحفظ بيبعت الكل مرة واحدة */
 $('main').addEventListener('input', e => {
@@ -334,7 +363,10 @@ $('cfile').onchange = async () => {
     const f = $('cfile').files[0]; $('cfile').value = ''; if (!f) return;
     const fd = new FormData(); fd.append('file', f); fd.append('cat', $('cfile').dataset.cat); fd.append('shop', shop);
     toast('بيترفع…');
-    try { toast((await api('/cloud/api/store/cats/image', null, fd)).message); cats(); } catch (x) { toast(x.message, 1); }
+    try {
+        const d = await api('/cloud/api/store/cats/image', null, fd); toast(d.message);
+        const done = $('cfile').onDone; $('cfile').onDone = null; done ? done(d.url || URL.createObjectURL(f)) : 0; cats();
+    } catch (x) { toast(x.message, 1); }
 };
 $('save').onclick = async () => {
     const z = D.zones.filter(x => x.branch || x.name.trim());

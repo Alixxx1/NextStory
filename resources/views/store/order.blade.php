@@ -3,7 +3,7 @@
 @section('body')
 @php($steps = ['new', 'seen', 'ready', 'out', 'done'])
 @php($at = array_search($o->status, $steps))
-<section class="box order" data-order-code="{{ $o->code }}">
+<section class="box order" data-order-code="{{ $o->code }}" data-order-sig="{{ md5($o->status . $o->updated_at . ($o->messages ?? '') . ($o->pay_status ?? '')) }}" @if (in_array($o->status, ['done', 'cancelled'], true)) data-final @endif>
     @if ($o->status === 'cancelled')<div class="ok no"><i class="fa-solid fa-circle-xmark"></i><h1>الطلب اتلغى</h1>@if ($o->status_note)<p>{{ $o->status_note }}</p>@endif</div>
     @else<div class="ok"><i class="fa-solid fa-circle-check"></i><h1>{{ $o->status === 'done' ? 'الطلب اتسلّم' : 'طلبك وصل للمحل' }}</h1><p>احفظ الصفحة دي عشان تتابع طلبك. رقم الطلب <b dir="ltr">{{ \App\Support\WebShop::number($o) }}</b></p></div>
         <ol class="steps">@foreach ($steps as $k => $st)<li @class(['on' => $at !== false && $at >= $k, 'now' => $at === $k])><span><i class="fa-solid fa-{{ ['receipt', 'eye', 'box', 'motorcycle', 'house'][$k] }}"></i></span>{{ \App\Support\WebShop::STATUS[$st] }}</li>@endforeach</ol>

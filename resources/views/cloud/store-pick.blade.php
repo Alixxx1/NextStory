@@ -70,6 +70,7 @@
 <div class="pk-foot"><span id="fnote"></span>@if ($mode === 'pick')<a class="btn-g" id="go" href="/cloud/store/prepare" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">تم — جهّز المختار</a>@else<button class="btn-g" id="go">انشر على الموقع</button>@endif</div>
 <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
 <div class="cl-toast" id="toast"></div>
+<script src="/js/nextstore-photo.js?v={{ filemtime(public_path('js/nextstore-photo.js')) }}"></script>
 <script>
 const MODE = @json($mode), SHOPS = @json($shops), tok = document.querySelector('meta[name=csrf-token]').content, $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -163,7 +164,7 @@ async function suggest(r) {
 async function loadReady() {
     try {
         const d = await api('/cloud/api/store/ready?shop=' + shop); ready = d.rows; usage(d.usage);
-        ok = new Set(ready.filter(r => r.image).map(r => r.id)); drawReady();
+        ok = new Set(ready.filter(r => r.image).map(r => r.id)); drawReady(); window.sendPhotos && sendPhotos();
     } catch (x) { $('rows').innerHTML = `<div class="lc-empty">${esc(x.message)}</div>`; }
 }
 function drawReady() {
@@ -192,7 +193,13 @@ if (MODE === 'prepare') {
     $('rows').onclick = async e => {
         const [c, r] = card(e.target) || []; if (!r) return;
         if (e.target.type === 'checkbox') { e.target.checked ? ok.add(r.id) : ok.delete(r.id); return drawReady(); }
-        if (e.target.closest('[data-img]')) { imgFor = [c, r]; return $('file').click(); }
+        if (e.target.closest('[data-img]')) {
+            let b; try { b = await NSPhoto.take({ name: r.name }); } catch (x) { return note(c, x.message, 'err'); } if (!b) return;
+            r.image = URL.createObjectURL(b); drawReady();
+            if (await NSPhoto.queue(shop + ':' + r.id, b, { shop, id: r.id }).then(() => 1, () => 0)) return sendPhotos();
+            const fd = new FormData(); fd.append('shop', shop); fd.append('id', r.id); fd.append('file', b, 'p.' + (b.type === 'image/webp' ? 'webp' : 'jpg'));
+            try { r.image = (await api('/cloud/api/store/items/image', null, fd)).url; ok.add(r.id); drawReady(); } catch (x) { note(c, x.message, 'err'); } return;
+        }
         const cb = e.target.closest('[data-n]');
         if (cb) { try { r.image = (await api('/cloud/api/store/ai/choose', { id: r.id, n: +cb.dataset.n })).url; r.cur = +cb.dataset.n; ok.add(r.id); drawReady(); } catch (x) { note(c, x.message, 'err'); } return; }
         if (e.target.closest('[data-ai]')) return suggest(r);
@@ -200,12 +207,20 @@ if (MODE === 'prepare') {
             try { await api('/cloud/api/store/items', { ids: [r.id], do: 'unpick' }); ok.delete(r.id); ready = ready.filter(x => x !== r); drawReady(); } catch (x) { toast(x.message, 1); }
         }
     };
-    $('file').onchange = async () => {
-        const f = $('file').files[0], [c, r] = imgFor || []; $('file').value = ''; if (!f || !r) return;
-        const fd = new FormData(); fd.append('shop', shop); fd.append('id', r.id); fd.append('file', f);
-        note(c, 'بترفع الصورة…');
-        try { r.image = (await api('/cloud/api/store/items/image', null, fd)).url; ok.add(r.id); drawReady(); } catch (x) { note(c, x.message, 'err'); }
+    /* الصور المستنية على الجهاز بتترفع واحدة واحدة، ولو النت فاصل بتفضل لحد ما يرجع أو الصفحة تتفتح تاني */
+    let sending = false;
+    window.sendPhotos = async () => {
+        if (sending) return; sending = true;
+        try { for (const q of await NSPhoto.pending()) {
+            if (q.meta.shop !== shop) continue; const r = ready.find(x => x.id === q.meta.id), c = r && document.querySelector(`.pp-i[data-i="${ready.indexOf(r)}"]`);
+            if (r && !r.image) { r.image = URL.createObjectURL(q.blob); drawReady(); }
+            const fd = new FormData(); fd.append('shop', shop); fd.append('id', q.meta.id); fd.append('file', q.blob, 'p.' + (q.blob.type === 'image/webp' ? 'webp' : 'jpg'));
+            c && note(c, 'بترفع الصورة…');
+            try { const u = (await api('/cloud/api/store/items/image', null, fd)).url; await NSPhoto.done(q.k); if (r) { r.image = u; ok.add(r.id); drawReady(); } }
+            catch (x) { const cc = r && document.querySelector(`.pp-i[data-i="${ready.indexOf(r)}"]`); cc && note(cc, navigator.onLine ? x.message : 'محفوظة على الجهاز وهتترفع لما النت يرجع', navigator.onLine ? 'err' : ''); if (!navigator.onLine) break; }
+        } } finally { sending = false; }
     };
+    addEventListener('online', sendPhotos);
     $('go').onclick = async () => {
         const ids = [...ok], noImg = ready.filter(r => ok.has(r.id) && !r.image).length;
         if (!confirm(`تنشر ${ids.length} صنف على الموقع؟` + (noImg ? `\n${noImg} منهم من غير صورة.` : ''))) return;

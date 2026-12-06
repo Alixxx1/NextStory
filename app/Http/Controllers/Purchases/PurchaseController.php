@@ -59,7 +59,7 @@ class PurchaseController extends Controller
                 'barcode' => $item->barcode ?? '',
                 'unit' => $item->unit ?: 'قطعة',
                 'quantityType' => in_array($item->unit, ['كيلو', 'لتر']) ? 'weight' : 'piece',
-                'stock' => (float) $item->qty,
+                'stock' => round((float) $item->qty, 3),
                 'lastPurchasePrice' => (float) $item->last_buy_price,
                 'salePrice' => (float) $item->retail_price,
                 'description' => $item->description ?? '',
@@ -140,7 +140,7 @@ class PurchaseController extends Controller
             'invoiceExtra' => (float) $inv->invoice_extra,
             'user' => $inv->user_name ?: 'مدير الفرع',
             'shiftId' => $inv->shift_id ?: 'current',
-            'shiftOpen' => (bool) $inv->shift_open,
+            'shiftOpen' => !\App\Support\ShiftLock::closed($inv->created_at, $inv->shift_id),
             'deleted' => $inv->trashed(),
             'items' => $inv->items->map(fn (PurchaseInvoiceItem $row) => [
                 'product' => [
@@ -210,11 +210,8 @@ class PurchaseController extends Controller
 
             if ($editingId) {
                 $invoice = PurchaseInvoice::with(['items', 'supplier'])->lockForUpdate()->findOrFail($editingId);
-                if ($invoice->trashed() || !$invoice->shift_open) {
-                    return response()->json([
-                        'message' => 'لا يمكن تعديل هذه الفاتورة لأنها محذوفة أو أن الوردية التي سُجلت فيها مغلقة.'
-                    ], 422);
-                }
+                if ($invoice->trashed()) return response()->json(['message' => 'الفاتورة دي محذوفة.'], 422);
+                if ($locked = \App\Support\ShiftLock::guard($invoice->created_at, $invoice->shift_id, 'فاتورة المشتريات دي')) return $locked;
                 if ($blocked = $this->hasReturns($invoice)) return $blocked;
 
                 // عكس أثر الفاتورة القديمة من المخزن ومن حساب المورد قبل تسجيل التعديل الجديد
@@ -243,6 +240,7 @@ class PurchaseController extends Controller
             $grandTotal = round(max(0, $subTotal - $invDiscount) + $invExtra, 2);
 
             $paymentType = $data['paymentType'];
+            abort_if($paymentType !== 'cash' && round((float) $data['paid'], 2) > $grandTotal, 422, 'المدفوع (' . number_format((float) $data['paid'], 2) . ') أكبر من إجمالي الفاتورة (' . number_format($grandTotal, 2) . '). أقصى مدفوع = إجمالي الفاتورة.');
             $paid = $paymentType === 'cash' ? $grandTotal : min($grandTotal, round((float) $data['paid'], 2));
             $remaining = max(0, round($grandTotal - $paid, 2));
 
@@ -359,6 +357,7 @@ class PurchaseController extends Controller
             if ($invoice->trashed()) {
                 return response()->json(['message' => 'الفاتورة محذوفة بالفعل.'], 422);
             }
+            if ($locked = \App\Support\ShiftLock::guard($invoice->created_at, $invoice->shift_id, 'فاتورة المشتريات دي')) return $locked;
             if ($blocked = $this->hasReturns($invoice)) return $blocked;
             \App\Support\SecurityAlert::raise('purchase_deleted', "حذف فاتورة مشتريات #{$invoice->code}", ['المورد' => $invoice->supplier_name], (float) $invoice->total, (string) $invoice->code, 'danger');
 
@@ -639,6 +638,7 @@ class PurchaseController extends Controller
             if ($ret->trashed()) {
                 return response()->json(['message' => 'المرتجع محذوف بالفعل.'], 422);
             }
+            if ($locked = \App\Support\ShiftLock::guard($ret->created_at, null, 'مرتجع المورد ده')) return $locked;
 
             foreach ($ret->items as $ri) {
                 if ($ri->purchase_invoice_item_id) {

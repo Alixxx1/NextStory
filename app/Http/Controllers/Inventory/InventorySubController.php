@@ -620,7 +620,7 @@ class InventorySubController extends Controller
                 'description' => $p->description ?? '',
                 'barcode' => $p->barcode ?? '',
                 'unit' => $p->unit ?: 'كيلو',
-                'qty' => (float) $p->qty,
+                'qty' => round((float) $p->qty, 3),
                 'supplier' => $p->supplier_name ?? '',
                 'lastBuyPrice' => (float) $p->last_buy_price,
                 'avgCost' => (float) $p->avg_cost,
@@ -707,6 +707,7 @@ class InventorySubController extends Controller
                 : null;
 
             $oldBatch = $editingId ? ManufacturingBatch::lockForUpdate()->find($editingId) : null;
+            if ($oldBatch && ($locked = \App\Support\ShiftLock::guard($oldBatch->created_at, null, 'أمر التصنيع ده'))) return $locked;
 
             if ($oldBatch && $oldBatch->deduction_mode === 'immediate') {
                 $this->reverseManufacturingStockImpact($oldBatch);
@@ -881,6 +882,7 @@ class InventorySubController extends Controller
 
         return DB::transaction(function () use ($id) {
             $batch = ManufacturingBatch::lockForUpdate()->findOrFail($id);
+            if ($batch && ($locked = \App\Support\ShiftLock::guard($batch->created_at, null, 'أمر التصنيع ده'))) return $locked;
 
             if ($batch->deduction_mode === 'immediate') {
                 $this->reverseManufacturingStockImpact($batch);
@@ -1238,6 +1240,7 @@ class InventorySubController extends Controller
                 : null;
 
             $oldDoc = $editingId ? StockAdjustment::withTrashed()->lockForUpdate()->find($editingId) : null;
+            if ($oldDoc && ($locked = \App\Support\ShiftLock::guard($oldDoc->created_at, null, 'التسوية دي'))) return $locked;
 
             // إذا كان تعديلاً على محضر سابق غير محذوف: نعكس فروق الكميات القديمة أولاً
             if ($oldDoc && !$oldDoc->trashed()) {
@@ -1376,6 +1379,7 @@ class InventorySubController extends Controller
 
         return DB::transaction(function () use ($id) {
             $doc = StockAdjustment::withTrashed()->lockForUpdate()->findOrFail($id);
+            if ($doc && ($locked = \App\Support\ShiftLock::guard($doc->created_at, null, 'التسوية دي'))) return $locked;
 
             if ($doc->trashed()) {
                 // عند الاستعادة: نعيد تطبيق فروق الكميات على المخزن
@@ -1762,6 +1766,7 @@ class InventorySubController extends Controller
                 : null;
 
             $oldOrder = $editingId ? WarehouseOrder::withTrashed()->lockForUpdate()->find($editingId) : null;
+            if ($oldOrder && ($locked = \App\Support\ShiftLock::guard($oldOrder->created_at, null, 'الإذن ده'))) return $locked;
 
             // إذا كان تعديلاً على إذن سابق غير محذوف: نعكس أثره المخزني القديم أولاً
             if ($oldOrder && !$oldOrder->trashed()) {
@@ -1904,6 +1909,7 @@ class InventorySubController extends Controller
 
         return DB::transaction(function () use ($id) {
             $ord = WarehouseOrder::withTrashed()->lockForUpdate()->findOrFail($id);
+            if ($ord && ($locked = \App\Support\ShiftLock::guard($ord->created_at, null, 'الإذن ده'))) return $locked;
             $isSupply = $ord->order_type === 'supply';
 
             if ($ord->trashed()) {
@@ -2254,6 +2260,7 @@ class InventorySubController extends Controller
                 : null;
 
             $oldPerm = $editingId ? AdminPermission::withTrashed()->lockForUpdate()->find($editingId) : null;
+            if ($oldPerm && ($locked = \App\Support\ShiftLock::guard($oldPerm->created_at, null, 'الإذن ده'))) return $locked;
 
             // إذا كان تعديلاً على إذن سابق غير محذوف: نعكس أثره المخزني القديم أولاً
             if ($oldPerm && !$oldPerm->trashed()) {
@@ -2397,6 +2404,7 @@ class InventorySubController extends Controller
 
         return DB::transaction(function () use ($id) {
             $perm = AdminPermission::withTrashed()->lockForUpdate()->findOrFail($id);
+            if ($perm && ($locked = \App\Support\ShiftLock::guard($perm->created_at, null, 'الإذن ده'))) return $locked;
             $isSupply = $perm->perm_type === 'supply';
 
             if ($perm->trashed()) {

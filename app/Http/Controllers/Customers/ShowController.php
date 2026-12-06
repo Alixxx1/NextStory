@@ -446,6 +446,7 @@ class ShowController extends Controller
             $editingTx = null;
             if (!empty($data['editingId'])) {
                 $editingTx = $this->voucherByRef($data['editingId']);
+                if ($editingTx && ($locked = \App\Support\ShiftLock::guard($editingTx->created_at, null, 'السند ده'))) return $locked;
             }
 
             $oldCustomerId = $editingTx ? $editingTx->customer_id : null;
@@ -524,6 +525,7 @@ class ShowController extends Controller
         return DB::transaction(function () use ($id) {
             $tx = $this->voucherByRef((string) $id);
             abort_unless($tx, 404, 'السند ده مش موجود.');
+            if ($locked = \App\Support\ShiftLock::guard($tx->created_at, null, 'السند ده')) return $locked;
 
             $customerId = $tx->customer_id;
             $tx->update(['is_synced' => false]);

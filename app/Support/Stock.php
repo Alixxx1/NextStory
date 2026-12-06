@@ -21,7 +21,7 @@ class Stock
         $locked = Item::whereKey($item->id)->lockForUpdate()->first();
         $before = (float) $locked->qty;
         Item::whereKey($item->id)->update([
-            'qty' => DB::raw('qty + (' . round($delta, 3) . ')'),
+            'qty' => DB::raw('ROUND(qty + (' . round($delta, 3) . '), 3)'), // من غير ROUND الكسور بتتراكم (50.9999)
             'last_move_date' => now()->format('Y-m-d'),
             'is_synced' => false,
         ]);

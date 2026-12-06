@@ -44,6 +44,9 @@
         .rt-table tr.cur td { box-shadow: inset 0 1px #119744, inset 0 -1px #119744; }
         .rt-table tr.done { cursor: default; }
         .rt-table tr.done td { color: #94a3b8; background: #f8fafc; }
+        .rt-ext { display: inline-block; font-size: 11.5px; font-weight: 500; color: #64748b; margin-inline-start: 6px; }
+        #rtRows tr.ext td { color: #94a3b8; }
+        .rt-del { display: flex; align-items: center; gap: 6px; cursor: pointer; } .rt-del input { width: 16px; height: 16px; accent-color: #119744; }
         .rt-old { display: inline-block; font-size: 11.5px; font-weight: 800; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 5px; padding: 0 6px; margin-inline-start: 6px; }
         .rt-ic { width: 32px; height: 30px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #334155; }
         .rt-ic:hover { background: #f1f5f9; } .rt-ic.del { color: #dc2626; }
@@ -93,7 +96,7 @@
             <div class="rt-card rt-box">
                 <div class="rt-bar">
                     <input id="rtSearch" autocomplete="off" placeholder="امسح باركود الصنف اللي راجع، أو اكتب اسمه (F3)">
-                    <button type="button" class="rt-btn" id="rtAll">إرجاع الفاتورة كلها</button>
+                    <button type="button" class="rt-btn" id="rtAll" style="border-color:#119744;color:#119744">إرجاع الفاتورة كلها (الكمية كلها)</button>
                 </div>
                 <div class="rt-scroll">
                     <table class="rt-table">
@@ -118,6 +121,7 @@
             <div class="rt-sum"><span>إجمالي الفاتورة</span><b class="num" id="rtTotal">0.00</b></div>
             <div class="rt-sum" id="rtOldRow" hidden><span>رجع منها قبل كده</span><b class="num" id="rtOld">0.00</b></div>
             <div class="rt-big"><span>قيمة المرتجع ده (<span id="rtCount">0</span> صنف)</span><b class="num" id="rtNow">0.00</b></div>
+            <label class="rt-sum" id="rtDelRow" hidden><span class="rt-del"><input type="checkbox" id="rtDel"> رجّع التوصيل كمان</span><b class="num" id="rtDelV">0.00</b></label>
             <div class="rt-sum" id="rtCreditRow" hidden><span>يتخصم من حساب العميل</span><b class="num" id="rtCredit">0.00</b></div>
             <div class="rt-sum"><span>يرجع للعميل نقدي</span><b class="num" id="rtCash">0.00</b></div>
             <div class="rt-sum"><span>الفاتورة بعد المرتجع</span><b class="num text-success" id="rtAfter">0.00</b></div>
@@ -173,8 +177,12 @@
             const others = trx.filter(t => t !== editing), qtyIn = (items, id) => (items || []).reduce((s, i) => s + (String(i.id) === id ? Number(i.quantity) || 0 : 0), 0);
             lines = invoice.items.map(i => {
                 const id = String(i.id), old = r3(others.reduce((s, t) => s + qtyIn(t.items, id), 0)), sold = Number(i.quantity) || 0;
-                return { id, name: i.name, barcode: String(i.barcode || ''), price: Number(i.netPrice ?? i.price) || 0, sold, old, whole: !!i.whole, max: Math.max(0, r3(sold - old)), qty: editing ? r3(qtyIn(editing.items, id)) : 0 };
+                return { id, name: i.name, barcode: String(i.barcode || ''), price: Number(i.netPrice ?? i.price) || 0, sold, old, whole: !!i.whole, ext: !!i.isExternal, max: i.isExternal ? 0 : Math.max(0, r3(sold - old)), qty: editing ? r3(qtyIn(editing.items, id)) : 0 };
             });
+            // التوصيل: اللي لسه ما رجعش في مرتجع تاني، والخانة متعلّمة لو المرتجع اللي بيتعدّل كان رجّعه
+            invoice.deliveryLeft = Math.max(0, Number(invoice.deliveryFee || 0) - others.reduce((s, t) => s + Number(t.deliveryRefund || 0), 0));
+            $('rtDelRow').hidden = !invoice.deliveryLeft; $('rtDelV').textContent = money(invoice.deliveryLeft);
+            $('rtDel').checked = !!(editing && Number(editing.deliveryRefund) > 0);
             invoice.otherReturns = others.reduce((s, t) => s + Number(t.total || 0), 0);
             invoice.creditLeft = invoice.customerId ? Math.max(0, Number(invoice.dueAmount || 0) - others.reduce((s, t) => s + Number(t.accountCredit || 0), 0)) : 0;
             $('rtTitle').textContent = editing ? `تعديل مرتجع ${editing.id}` : 'مرتجع مبيعات';
@@ -188,8 +196,8 @@
         const qn = v => String(Number(Number(v).toFixed(3)));
         function draw() {
             const word = digitsOrText($('rtSearch').value), shown = l => !word || l.name.includes(word) || l.barcode.includes(word);
-            $('rtRows').innerHTML = lines.map((l, i) => shown(l) ? `<tr data-i="${i}" class="${l.max <= 0 ? 'done' : l.qty > 0 ? 'on' : ''} ${i === cur ? 'cur' : ''}">
-                <td class="nm">${esc(l.name)}${l.old ? `<span class="rt-old">${l.max <= 0 ? 'رجع كله' : `رجع قبل كده <span class="num">${qn(l.old)}</span>`}</span>` : ''}</td>
+            $('rtRows').innerHTML = lines.map((l, i) => shown(l) ? `<tr data-i="${i}" class="${l.ext ? 'ext' : l.max <= 0 ? 'done' : l.qty > 0 ? 'on' : ''} ${i === cur ? 'cur' : ''}">
+                <td class="nm">${esc(l.name)}${l.ext ? '<span class="rt-ext">خوارج · مش بيترجع</span>' : l.old ? `<span class="rt-old">${l.max <= 0 ? 'رجع كله' : `رجع قبل كده <span class="num">${qn(l.old)}</span>`}</span>` : ''}</td>
                 <td class="num">${money(l.price)}</td><td class="num">${qn(l.sold)}</td><td class="num">${l.max <= 0 ? '—' : qn(l.max - l.qty)}</td></tr>` : '').join('') || '<tr><td colspan="4" class="rt-empty">مفيش صنف بالاسم ده في الفاتورة.</td></tr>';
             const back = lines.map((l, i) => [l, i]).filter(([l]) => l.qty > 0);
             $('rtBack').innerHTML = back.map(([l, i]) => `<tr data-b="${i}"><td class="nm">${esc(l.name)}</td><td class="num">${qn(l.qty)}</td><td class="num">${money(l.price)}</td><td class="num rt-val">${money(l.qty * l.price)}</td>
@@ -201,7 +209,8 @@
         const digitsOrText = v => String(v || '').trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 
         function totals() {
-            const now = Math.round(lines.reduce((s, l) => s + Math.round(l.qty * l.price * 100), 0)) / 100, credit = Math.min(now, invoice.creditLeft);
+            const del = $('rtDel').checked ? invoice.deliveryLeft : 0;
+            const now = Math.round(lines.reduce((s, l) => s + Math.round(l.qty * l.price * 100), 0) + Math.round(del * 100)) / 100, credit = Math.min(now, invoice.creditLeft);
             $('rtCount').textContent = lines.filter(l => l.qty > 0).length; $('rtNow').textContent = money(now);
             $('rtOldRow').hidden = !invoice.otherReturns; $('rtOld').textContent = money(invoice.otherReturns);
             $('rtCreditRow').hidden = !credit; $('rtCredit').textContent = money(credit); $('rtCash').textContent = money(now - credit);
@@ -217,6 +226,7 @@
         const rqShow = () => { const l = lines[rqI]; $('rqVal').textContent = money(Math.min(rqNum(), l.max) * l.price); };
         function openQty(i, start) {
             const l = lines[i]; if (!l) return;
+            if (l.ext) return toast('ده صنف خوارج من برّه المحل، ومش بيترجع', 'warning');
             if (l.max <= 0) return toast('الصنف ده رجع كله قبل كده');
             cur = rqI = i; draw();
             $('rqName').textContent = l.name; $('rqSold').textContent = qn(l.sold); $('rqOld').textContent = qn(l.old); $('rqMax').textContent = qn(l.max);
@@ -260,6 +270,7 @@
             if (!found.length) { e.target.select(); return toast('الصنف ده مش في الفاتورة', 'warning'); }
             if (found.length > 1) return focusQty(found[0][1]);
             const [l, i] = found[0]; e.target.value = '';
+            if (l.ext) { draw(); return toast('ده صنف خوارج من برّه المحل، ومش بيترجع', 'warning'); }
             if (l.max <= 0) { draw(); return toast('الصنف ده رجع كله قبل كده'); }
             if (hit && l.qty >= l.max) { draw(); return toast(`الصنف ده متاح منه ${l.max} بس ومتسجلين`); }
             if (hit) { cur = i; set(i, l.qty + 1); toast(`${l.name}: ${qn(lines[i].qty)}`, 'success'); return e.target.focus(); } // سكان ورا سكان
@@ -273,8 +284,10 @@
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }
             else if (e.key === 'Enter' && !e.target.matches('button')) { e.preventDefault(); openQty(cur); }
         });
-        $('rtAll').onclick = () => { if (invoice) { lines.forEach(l => l.qty = l.max); draw(); } };
-        $('rtClear').onclick = () => { if (invoice) { lines.forEach(l => l.qty = 0); draw(); $('rtSearch').focus(); } };
+        // الفاتورة كلها = أصناف المحل بس (الخوارج من برّه ما بترجعش) + التوصيل
+        $('rtAll').onclick = () => { if (invoice) { lines.forEach(l => l.qty = l.max); $('rtDel').checked = invoice.deliveryLeft > 0; draw(); if (lines.some(l => l.ext)) toast('الخوارج من برّه المحل، ما اترجعتش', 'info'); } };
+        $('rtClear').onclick = () => { if (invoice) { lines.forEach(l => l.qty = 0); $('rtDel').checked = false; draw(); $('rtSearch').focus(); } };
+        $('rtDel').onchange = totals;
 
         // الحفظ في قاعدة البيانات
         $('rtSave').onclick = async () => {
@@ -284,8 +297,8 @@
             if (!invoice || saving || !items.length) return invoice && !items.length && toast('اختار صنف واحد على الأقل', 'warning');
             saving = true; $('rtSave').disabled = true;
             try {
-                const out = await nsFetchWithApproval('/api/returns/partial/save', { method: 'POST', body: JSON.stringify({ invoiceNumber: invoice.number, returnId: editing ? editing.id : 'new', items }) }, `مرتجع على الفاتورة #${invoice.number}`);
-                invoice = out.invoice; saving = false; lines.forEach(l => l.qty = 0); // اتحفظ: مفيش حاجة تضيع
+                const out = await nsFetchWithApproval('/api/returns/partial/save', { method: 'POST', body: JSON.stringify({ invoiceNumber: invoice.number, returnId: editing ? editing.id : 'new', items, refundDelivery: $('rtDel').checked && invoice.deliveryLeft > 0 }) }, `مرتجع على الفاتورة #${invoice.number}`);
+                invoice = out.invoice; saving = false; lines.forEach(l => l.qty = 0); $('rtDel').checked = false; // اتحفظ: مفيش حاجة تضيع
                 await afterReturnSaved(out.returnId, Boolean(editing));
             } catch (e) {
                 Swal.fire({ icon: 'error', title: 'المرتجع ما اتحفظش', text: e.message === 'Failed to fetch' ? 'مفيش اتصال بالجهاز الرئيسي، حاول تاني.' : e.message, confirmButtonColor: '#119744', confirmButtonText: 'تمام' });
@@ -337,6 +350,7 @@
         function printReturnReceipt(returnId) {
             const trx = (invoice.returnTransactions || []).find(r => String(r.id) === String(returnId)) || { items: [], total: 0 };
             const extraRows = [];
+            if (Number(trx.deliveryRefund) > 0) extraRows.push(['منها التوصيل', `${Number(trx.deliveryRefund).toFixed(2)} ج.م`]);
             if (Number(trx.cashRefund) > 0) extraRows.push(['مردود نقداً', `${Number(trx.cashRefund).toFixed(2)} ج.م`]);
             if (Number(trx.accountCredit) > 0) extraRows.push(['خصم من حساب العميل', `${Number(trx.accountCredit).toFixed(2)} ج.م`]);
             return NextStoreReceipt.printSales({

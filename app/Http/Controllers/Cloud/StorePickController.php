@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 /** اختيار أصناف الفرع للموقع وتجهيزها قبل النشر (محلي للمالك بس لحد دلوقتي: WEB_MATCH) */
 class StorePickController extends StoreAdminController
 {
-    private const ON = 'CASE WHEN w.published = 1 OR (w.published IS NULL AND i.online = 1) THEN 1 ELSE 0 END';
+    protected const ON = 'CASE WHEN w.published = 1 OR (w.published IS NULL AND i.online = 1) THEN 1 ELSE 0 END';
 
     protected function shop(Request $r): object
     {
@@ -27,13 +27,13 @@ class StorePickController extends StoreAdminController
         return view('cloud.store-pick', ['mode' => $r->is('*/prepare') ? 'prepare' : 'pick', 'shops' => $this->shops($u)->map(fn ($s) => ['id' => $s->id, 'name' => $s->name])->values()]);
     }
 
-    private function base(object $s)
+    protected function base(object $s)
     {
         return DB::table('cloud_items as i')->leftJoin('web_items as w', fn ($j) => $j->on('w.store_uuid', '=', 'i.store_uuid')->on('w.local_id', '=', 'i.local_id'))
             ->where('i.store_uuid', $s->store_uuid);
     }
 
-    private function filtered(object $s, Request $r)
+    protected function filtered(object $s, Request $r)
     {
         $q = WebShop::search($this->base($s), (string) $r->input('q'), true);
         if ($r->filled('cat')) $q->where('i.category', $r->cat === '-' ? null : $r->cat);
@@ -56,11 +56,11 @@ class StorePickController extends StoreAdminController
         $b = $this->base($s);
         return response()->json(['rows' => $rows, 'total' => $total,
             'cats' => (clone $b)->groupBy('i.category')->orderByDesc('n')->get(['i.category as name', DB::raw('count(*) as n')]),
-            'stats' => ['all' => (clone $b)->count(), 'picked' => (clone $b)->where('w.picked', true)->count(), 'on' => (clone $b)->whereRaw(self::ON . ' = 1')->count(),
+            'stats' => ['all' => (clone $b)->count(), 'img' => (clone $b)->whereNotNull('w.image')->count(), 'off' => (clone $b)->whereRaw(self::ON . ' = 0')->count(), 'picked' => (clone $b)->where('w.picked', true)->count(), 'on' => (clone $b)->whereRaw(self::ON . ' = 1')->count(),
                 'ready' => (clone $b)->where('w.picked', true)->whereRaw(self::ON . ' = 0')->count()]]);
     }
 
-    private function put(object $s, array $ids, array $set): void
+    protected function put(object $s, array $ids, array $set): void
     {
         $t = fn () => DB::table('web_items')->where('store_uuid', $s->store_uuid);
         foreach (array_chunk($ids, 500) as $chunk) {

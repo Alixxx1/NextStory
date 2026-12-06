@@ -52,6 +52,7 @@ server {
     location = / { rewrite ^ /index.php last; }
     location ~ ^/(cloud|$PORTAL|api/hq|api/cloud|api/releases|download)(/|\$) { try_files \$uri /index.php?\$query_string; }
     location ~ ^/(css|js|vendor|brand)/ { try_files \$uri =404; expires 7d; }
+    location ^~ /storage/web/ { alias $APP/storage/app/public/web/; expires 7d; add_header X-Content-Type-Options nosniff always; } # صور المتجر في موقع التاجر (/cloud/store)
     # ملفات الإصدارات برّه public: Laravel بيعدّ التحميل وNginx بيبعت الملف (RELEASES_X_ACCEL=true في .env)
     location ^~ /_releases/ { internal; alias $APP/storage/app/releases/; }
     # إشارة التغيير لكل فرع (Beacon): ملف ثابت بايتات، من غير Laravel ومن غير لوج (100 فرع × كل 20 ثانية)

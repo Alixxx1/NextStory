@@ -121,7 +121,7 @@ window.NextStoreDispatch = (() => {
         const r = await fetch('/api/pos/dispatch/pending', { headers: { Accept: 'application/json' } }).then(x => x.json()).catch(() => ({ orders: [] }));
         const list = (r.orders || []).filter(o => !orders.some(x => String(x.orderNo) === String(o.orderNo)));
         $('dsPendCount').textContent = list.length;
-        $('dsPend').innerHTML = list.map(o => `<button type="button" data-add="${esc(o.orderNo)}"><span class="num">#${esc(o.orderNo)}</span> · ${esc(o.customerName)} <span class="num float-start">${money(o.total)}</span>
+        $('dsPend').innerHTML = list.map(o => `<button type="button" data-add="${esc(o.orderNo)}"><span class="num">#${esc(o.orderNo)}</span>${o.site ? ' <b class="text-success">الموقع</b>' : ''} · ${esc(o.customerName)} <span class="num float-start">${money(o.total)}</span>
             <small>${o.customerCode ? `كود ${esc(o.customerCode)} · ` : ''}${o.zone ? esc(o.zone) + ' · ' : ''}${esc(o.customerAddress || '')} <span class="num">${esc(o.time)}</span></small></button>`).join('')
             || '<div class="ds-empty small">كل طلبات توصيل النهارده اتسلمت</div>';
     }

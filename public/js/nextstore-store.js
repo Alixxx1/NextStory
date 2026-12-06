@@ -409,7 +409,7 @@ const NSStore = (() => {
                 localStorage.removeItem(ADD); localStorage.removeItem(KEY); sync(); toast('اتضافت على طلبك'); nav(d.url, true);
             } catch (x) { toast(x.message === 'Failed to fetch' ? 'مفيش إنترنت، جرّب تاني' : x.message, 1); btns.forEach(b => { b.disabled = false; b.textContent = b.dataset.t; }); }
         }
-        redraw = draw; load_();
+        redraw = () => Object.keys(load()).some(id => !items[id]) ? load_() : draw(); load_(); // صنف جديد من المقترحات تحت ← أسعاره الأول (وإلا أقل طلب ما يتحدّثش)
     }
 
     /* صفحة الطلب: "زوّد على طلبك" ← السلة في وضع الزيادة، وتواصل مع الدعم */
@@ -439,6 +439,15 @@ const NSStore = (() => {
     function orderPage() {
         const oc = document.querySelector('[data-order-code]');
         if (oc) { const l = mine().filter(c => c !== oc.dataset.orderCode); l.unshift(oc.dataset.orderCode); localStorage.setItem(MINE, JSON.stringify(l.slice(0, 30))); }
+        /* صفحة الطلب بتتحدّث لوحدها لما المحل يغيّر الحالة أو يلغيه أو يبعت رسالة */
+        clearInterval(orderPage.t);
+        if (oc && !oc.hasAttribute('data-final')) orderPage.t = setInterval(async () => {
+            const now = document.querySelector('[data-order-code]'); if (!now || now.dataset.orderCode !== oc.dataset.orderCode) return clearInterval(orderPage.t);
+            if (document.hidden) return;
+            const html = await fetch(location.href, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '');
+            const n = html && new DOMParser().parseFromString(html, 'text/html').querySelector('[data-order-sig]');
+            if (n && n.dataset.orderSig !== now.dataset.orderSig) { await nav(location.href, false); toast(n.hasAttribute('data-final') && /اتلغ|ملغ/.test(n.textContent) ? 'المحل لغى الطلب، السبب مكتوب في الصفحة' : 'طلبك اتحدّث'); }
+        }, 20000);
         myOrders();
         const b = document.querySelector('[data-add-to]');
         if (b) b.onclick = () => { localStorage.setItem(ADD, JSON.stringify({ code: b.dataset.addTo, no: b.dataset.no })); localStorage.removeItem(KEY); sync(); nav('/products', true); };

@@ -40,6 +40,7 @@ class SalesReturnController extends Controller
             if ($salesReturn->trashed()) {
                 return response()->json(['message' => 'حركة المرتجع محذوفة بالفعل.'], 422);
             }
+            if ($locked = \App\Support\ShiftLock::guard($salesReturn->created_at, $salesReturn->shift_id, 'المرتجع ده')) return $locked;
 
             $invoice = $salesReturn->invoice;
             // الإلغاء رجّع للمخزن والدرج الباقي بعد المرتجع بس ← حذف المرتجع بعدها كان بيخصم المخزن تاني
@@ -104,6 +105,7 @@ class SalesReturnController extends Controller
                 'total' => (float) $ret->total,
                 'cashRefund' => (float) $ret->cash_refund,
                 'accountCredit' => (float) $ret->account_credit,
+                'deliveryRefund' => (float) $ret->delivery_refund,
                 'createdAt' => $ret->created_at ? $ret->created_at->toIso8601String() : now()->toIso8601String(),
                 'notes' => $ret->notes ?? 'مرتجع مبيعات',
                 'user' => $ret->user_name ?? 'مدير الفرع',
@@ -176,6 +178,7 @@ class SalesReturnController extends Controller
             'items' => 'required|array|min:1',
             'items.*.id' => 'required',
             'items.*.quantity' => 'required|numeric|gte:0.001',
+            'refundDelivery' => 'nullable|boolean',
         ]);
         // نفس السطر مكرر في الطلب ← سطر واحد بمجموع الكميات (وإلا كل نسخة بتتحسب لوحدها ويرجع أكتر من المباع)
         $data['items'] = collect($data['items'])->groupBy(fn ($i) => (string) $i['id'])
@@ -206,6 +209,7 @@ class SalesReturnController extends Controller
                 if (!$editingReturn) {
                     return response()->json(['message' => 'حركة المرتجع المطلوب تعديلها غير موجودة أو محذوفة.'], 404);
                 }
+                if ($locked = \App\Support\ShiftLock::guard($editingReturn->created_at, $editingReturn->shift_id, 'المرتجع ده')) return $locked;
             }
 
             if ($editingReturn) {
@@ -239,6 +243,9 @@ class SalesReturnController extends Controller
                 if (!$invItem) {
                     return response()->json(['message' => 'أحد الأصناف المختارة غير موجود في الفاتورة الأصلية.'], 422);
                 }
+                if ($invItem->is_external) {
+                    return response()->json(['message' => "({$invItem->name}) صنف خوارج من برّه المحل، ومش بيترجع."], 422);
+                }
 
                 $prevReturned = (float) ($alreadyReturnedByInvoiceItem[$invItemId] ?? 0);
                 $maxAvailable = max(0, (float) $invItem->qty - $prevReturned);
@@ -270,6 +277,10 @@ class SalesReturnController extends Controller
                     'total' => Money::egp($lineP),
                 ];
             }
+            // رسوم التوصيل بترجع مرة واحدة بس (اللي لسه ما رجعش في مرتجع تاني)
+            $deliveryRefundP = !empty($data['refundDelivery'])
+                ? max(0, Money::p($invoice->service_fee) - Money::p($otherActiveReturns->sum('delivery_refund'))) : 0;
+            $returnTotalP += $deliveryRefundP;
             $returnTotalValue = Money::egp($returnTotalP);
 
             // الجزء الآجل المتبقي على هذه الفاتورة يُخصم من حساب العميل أولاً، والباقي يُرد نقداً
@@ -291,6 +302,7 @@ class SalesReturnController extends Controller
                     'cost_total' => Money::egp($returnCostP),
                     'cash_refund' => $cashRefund,
                     'account_credit' => $accountCredit,
+                    'delivery_refund' => Money::egp($deliveryRefundP),
                     'shift_id' => $shift->id,
                     'user_id' => PosAuth::id(),
                     'user_name' => PosAuth::name(),
@@ -314,6 +326,7 @@ class SalesReturnController extends Controller
                     'cost_total' => Money::egp($returnCostP),
                     'cash_refund' => $cashRefund,
                     'account_credit' => $accountCredit,
+                    'delivery_refund' => Money::egp($deliveryRefundP),
                     'return_type' => 'partial',
                     'shift' => now()->hour < 16 ? 'morning' : 'evening',
                     'shift_id' => $shift->id,
@@ -398,14 +411,14 @@ class SalesReturnController extends Controller
             if ($retQty > 0) {
                 $anyReturned = true;
             }
-            if ($retQty < ((float) $invItem->qty - 0.0001)) {
+            if (!$invItem->is_external && $retQty < ((float) $invItem->qty - 0.0001)) {
                 $allReturned = false;
             }
         }
 
         $returnStatus = !$anyReturned ? null : ($allReturned ? 'full' : 'partial');
         $invoice->load('items');
-        $profitTotal = $invoice->computeProfit();
+        $profitTotal = round($invoice->computeProfit() - (float) $activeReturns->sum('delivery_refund'), 2); // التوصيل اللي رجع بيقلل الربح
 
         $invoice->update([
             'returns_value' => $totalReturnsValue,

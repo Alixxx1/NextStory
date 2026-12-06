@@ -42,8 +42,10 @@ class RemotePrintController extends Controller
         foreach (\App\Support\SiteOrders::on() ? DB::table('site_orders')->where('print_state', 'pending')->orderBy('id')->limit(5)->get() : [] as $s) { // طلب الموقع وصل ← ورقة تجهيز
             if (DB::table('site_orders')->where('id', $s->id)->where('print_state', 'pending')->update(['print_state' => 'printed'])) {
                 $jobs[] = ['id' => 0, 'prints' => [[\App\Support\SiteOrders::slip($s), ['titleText' => 'طلب من الموقع - تجهيز']]]];
+                $got = \App\Support\SiteOrders::receive((int) $s->id) || ($got ?? false); // الورقة اتطبعت = المحل استلم الطلب وبيتجهّز
             }
         }
+        !empty($got) && \App\Support\SiteOrders::later();
         return response()->json(['settings' => $jobs ? SystemSettings::all() : null, 'jobs' => $jobs]);
     }
 

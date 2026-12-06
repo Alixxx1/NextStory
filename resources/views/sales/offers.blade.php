@@ -43,6 +43,7 @@
     .of-table td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; font-weight: 600; }
     .of-table input { width: 110px; height: 30px; border: 1px solid var(--b); border-radius: 6px; text-align: center; font-weight: 700; }
     .num { font-family: Arial, sans-serif; direction: ltr; unicode-bidi: isolate; }
+    .of-foot .of-btn { white-space: nowrap; flex: none; }
     .of-foot { padding: 8px 12px; display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--b); }
     .of-empty { padding: 30px; text-align: center; color: var(--mut); font-weight: 700; }
     .of-tabs { display: flex; gap: 4px; margin-inline-start: 14px; } .of-tabs button { height: 32px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 0 14px; font-weight: 800; color: #475569; }
@@ -58,6 +59,9 @@
     .cp-prev { border-top: 1px solid var(--b); background: #f8fafc; padding: 10px; display: flex; justify-content: center; align-items: flex-start; overflow: auto; flex: 1; min-height: 0; }
     .cp-prev > div { flex: none; background: #fff; width: 76mm; padding: 2mm; box-shadow: 0 0 0 1px #e2e8f0; }
     .of-table td .of-btn { margin-inline-end: 4px; }
+    .of-table .neg { color: #b91c1c; font-weight: 700; } .of-table .sub { display: block; font-size: 11.5px; color: var(--mut); }
+    .of-table tfoot td { position: sticky; bottom: 0; background: #f3f5f8; font-weight: 700; border-top: 1px solid var(--b); }
+    .of-warn { color: #b91c1c; font-weight: 700; font-size: 12.5px; }
     .cp-k { font-family: Arial, sans-serif; font-weight: 800; } .cp-k.g { color: #166534; } .cp-k.r { color: #991b1b; } .cp-k.m { color: #64748b; }
 </style>    <link rel="stylesheet" href="/css/nextstore-identity.css?v={{ @filemtime(public_path('css/nextstore-identity.css')) }}">
 </head>
@@ -93,11 +97,13 @@
             <div class="of-hits" id="fHits"></div>
         </div>
         <div class="of-scroll">
-            <table class="of-table"><thead><tr><th>#</th><th>الصنف</th><th>الباركود</th><th>السعر الحالي</th><th>سعر العرض</th><th></th></tr></thead><tbody id="fRows"></tbody></table>
+            <table class="of-table"><thead><tr><th>#</th><th>الصنف</th><th>سعر الشراء</th><th>سعر البيع</th><th>سعر العرض</th><th>الخصم</th><th>الربح في العرض</th><th></th></tr></thead><tbody id="fRows"></tbody><tfoot id="fFoot"></tfoot></table>
         </div>
         <div class="of-foot">
             <span class="text-muted fw-bold" style="font-size:12.5px">العرض بيتطبق لوحده في شاشة البيع طول مدته وبيخلص لوحده. الصنف ما يدخلش في عرضين في نفس المدة.</span>
-            <button class="of-btn ms-auto" type="button" id="ofSave"><i class="fas fa-save"></i> حفظ العرض</button>
+            <span class="of-warn" id="fWarn"></span>
+            <button class="of-btn sec ms-auto" type="button" id="ofPrint">طباعة العرض</button>
+            <button class="of-btn" type="button" id="ofSave"><i class="fas fa-save"></i> حفظ العرض</button>
         </div>
     </section>
 </div>
@@ -160,7 +166,7 @@
         $('ofList').innerHTML = list.map(o => `<div class="of-item ${form.id === o.id ? 'sel' : ''}">
             <div class="t">${esc(o.name)}<span class="of-st ${o.status}">${ST[o.status]}</span></div>
             <div class="m">${o.mode === 'percent' ? `خصم <span class="num">${o.percent}%</span>` : 'سعر خاص لكل صنف'} · <span class="num">${o.items.length}</span> صنف · من <span class="num">${o.startsAt}</span> لحد <span class="num">${o.endsAt}</span></div>
-            <div class="a">
+            <div class="a"><button class="of-btn sec sm" data-print="${o.id}">طباعة</button>
                 ${o.status === 'active' || o.status === 'scheduled' ? `<button class="of-btn sec sm" data-edit="${o.id}">تعديل</button><button class="of-btn red sm" data-stop="${o.id}">إيقاف</button>` : `<button class="of-btn sm" data-renew="${o.id}"><i class="fas fa-rotate"></i> تجديد</button><button class="of-btn sec sm" data-editrenew="${o.id}">تعديل وتجديد</button>`}
             </div></div>`).join('') || '<div class="of-empty">مفيش عروض. اعمل أول عرض من الناحية التانية.</div>';
     }
@@ -168,12 +174,30 @@
 
     // ===== الفورم =====
     const mode = () => document.querySelector('[name="fMode"]:checked').value;
+    // سعر العرض والخصم والربح لكل صنف (الربح = سعر العرض − سعر الشراء)
+    const r2 = v => Math.round(v * 100) / 100, pc = (a, b) => b > 0 ? Math.round(a / b * 1000) / 10 : 0;
+    function calc(i, f = { byPrice: mode() === 'price', pct: num($('fPercent').value) }) {
+        const op = f.byPrice ? (i.price || 0) : f.pct > 0 ? r2(i.retail * (1 - Math.min(100, f.pct) / 100)) : 0;
+        return { op, disc: op ? r2(i.retail - op) : 0, discP: op ? pc(i.retail - op, i.retail) : 0, profit: op && i.cost != null ? r2(op - i.cost) : null, profitP: op && i.cost != null ? pc(op - i.cost, op) : null };
+    }
+    const cells = c => `<td class="num">${c.op ? `${money(c.disc)}<span class="sub">${c.discP}%</span>` : '—'}</td>
+        <td class="num ${c.profit < 0 ? 'neg' : ''}">${c.profit == null ? '—' : `${money(c.profit)}<span class="sub ${c.profit < 0 ? 'neg' : ''}">${c.profit < 0 ? 'خسارة' : c.profitP + '%'}</span>`}</td>`;
     function drawRows() {
         const pct = num($('fPercent').value), byPrice = mode() === 'price';
         $('fPercent').disabled = byPrice;
-        $('fRows').innerHTML = form.items.map((i, k) => `<tr><td class="num">${k + 1}</td><td>${esc(i.name)}</td><td class="num">${esc(i.barcode || '')}</td><td class="num">${money(i.retail)}</td>
-            <td>${byPrice ? `<input class="num" data-price="${k}" value="${i.price ?? ''}" inputmode="decimal" placeholder="السعر">` : `<span class="num fw-bold text-success">${pct > 0 ? money(Math.round(i.retail * (1 - Math.min(100, pct) / 100) * 100) / 100) : '—'}</span>`}</td>
-            <td><button class="of-btn red sm" data-del="${k}"><i class="fas fa-trash"></i></button></td></tr>`).join('') || '<tr><td colspan="6" class="of-empty">ابحث عن الأصناف اللي عليها العرض وضيفها.</td></tr>';
+        $('fRows').innerHTML = form.items.map((i, k) => `<tr><td class="num">${k + 1}</td><td>${esc(i.name)}<span class="sub num">${esc(i.barcode || '')}</span></td>
+            <td class="num">${i.cost == null ? '—' : money(i.cost)}</td><td class="num">${money(i.retail)}</td>
+            <td>${byPrice ? `<input class="num" data-price="${k}" value="${i.price ?? ''}" inputmode="decimal" placeholder="السعر">` : `<span class="num fw-bold">${pct > 0 ? money(calc(i).op) : '—'}</span>`}</td>
+            ${cells(calc(i))}
+            <td><button class="of-btn red sm" data-del="${k}">حذف</button></td></tr>`).join('') || '<tr><td colspan="8" class="of-empty">ابحث عن الأصناف اللي عليها العرض وضيفها.</td></tr>';
+        totals();
+    }
+    function totals() {
+        const cs = form.items.map(i => calc(i)), loss = form.items.filter((i, k) => cs[k].profit < 0);
+        const sum = k => r2(cs.reduce((s, c) => s + (c[k] || 0), 0)), sell = r2(cs.reduce((s, c) => s + c.op, 0)), cost = r2(form.items.reduce((s, i, k) => s + (cs[k].op && i.cost != null ? i.cost : 0), 0)), sellC = r2(cs.reduce((s, c) => s + (c.profit != null ? c.op : 0), 0));
+        $('fFoot').innerHTML = form.items.length ? `<tr><td colspan="4">الإجمالي (قطعة من كل صنف)</td><td class="num">${money(sell)}</td><td class="num">${money(sum('disc'))}</td>
+            <td class="num ${sum('profit') < 0 ? 'neg' : ''}">${cost ? `${money(sum('profit'))}<span class="sub">${pc(sum('profit'), sellC)}%</span>` : '—'}</td><td></td></tr>` : '';
+        $('fWarn').textContent = loss.length ? `${loss.length} صنف سعر العرض فيه أقل من سعر الشراء` : '';
     }
     function setForm(o, asNew) {
         form = { id: asNew ? null : (o?.id ?? null), renewedFrom: asNew && o ? o.id : null, items: o ? o.items.map(i => ({ ...i })) : [] };
@@ -206,7 +230,7 @@
     }
     function addHit(p) {
         if (!p) return;
-        if (!form.items.some(i => i.id === p.id)) form.items.push({ id: p.id, name: p.name, barcode: p.barcode, retail: Number(p.retailPrice) || 0, price: null });
+        if (!form.items.some(i => i.id === p.id)) form.items.push({ id: p.id, name: p.name, barcode: p.barcode, unit: p.unit, retail: Number(p.retailPrice) || 0, cost: +p.buyPrice > 0 ? +p.buyPrice : null, price: null });
         $('fItem').value = ''; $('fHits').style.display = 'none'; drawRows();
         if (mode() === 'price') document.querySelector(`[data-price="${form.items.findIndex(i => i.id === p.id)}"]`)?.focus(); else $('fItem').focus();
     }
@@ -217,21 +241,55 @@
         else if (e.key === 'Enter') { e.preventDefault(); addHit(hits[hitIdx]); }
     });
     $('fHits').addEventListener('click', e => { const d = e.target.closest('[data-i]'); if (d) addHit(hits[+d.dataset.i]); });
-    $('fRows').addEventListener('input', e => { const k = e.target.dataset.price; if (k !== undefined) form.items[+k].price = num(e.target.value) || null; });
+    $('fRows').addEventListener('input', e => {
+        const k = e.target.dataset.price; if (k === undefined) return;
+        const i = form.items[+k], tr = e.target.closest('tr'); i.price = num(e.target.value) || null;
+        tr.querySelectorAll('td:nth-last-child(-n+3):not(:last-child)').forEach(td => td.remove());
+        tr.lastElementChild.insertAdjacentHTML('beforebegin', cells(calc(i))); totals();
+    });
     $('fRows').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.price !== undefined) { e.preventDefault(); $('fItem').focus(); } });
     $('fRows').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { form.items.splice(+b.dataset.del, 1); drawRows(); } });
     document.querySelectorAll('[name="fMode"]').forEach(r => r.addEventListener('change', drawRows));
     $('fPercent').addEventListener('input', drawRows);
 
+    // ===== طباعة العرض: للعملاء (قبل/بعد/وفّر) أو نسخة داخلية بسعر الشراء والربح =====
+    async function printOffer(o) {
+        if (!o.items.length) return Swal.fire('العرض فاضي', 'ضيف أصناف الأول.', 'info');
+        const r = await Swal.fire({ title: `طباعة: ${esc(o.name || 'العرض')}`, confirmButtonText: 'طباعة', confirmButtonColor: '#119744', showCancelButton: true, cancelButtonText: 'رجوع',
+            html: `<div class="text-start d-grid gap-2"><label>الورق<select id="opPaper" class="form-select mt-1">${[['a4', 'ورقة A4'], ['80mm', 'رول 80'], ['58mm', 'رول 58']].map(([v, t]) => `<option value="${v}" ${v === (localStorage.getItem('ns.offerPaper') || 'a4') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+                <label class="d-flex gap-2 align-items-center"><input type="checkbox" id="opIn"> نسخة داخلية (سعر الشراء والربح)</label></div>`,
+            preConfirm: () => ({ paper: document.getElementById('opPaper').value, inner: document.getElementById('opIn').checked }) });
+        if (!r.isConfirmed) return;
+        const { paper, inner } = r.value, roll = paper !== 'a4', st = (window.NextStoreReceiptConfig || {}).settings || {};
+        localStorage.setItem('ns.offerPaper', paper);
+        const f = { byPrice: o.mode === 'price', pct: o.percent }, rows = o.items.map(i => ({ i, c: calc(i, f) })).filter(x => x.c.op);
+        const td = 'border-bottom:1px solid #999;padding:' + (roll ? '1.2mm .5mm' : '2mm 1.5mm'), n = v => `<span dir="ltr">${money(v)}</span>`;
+        const head = ['الصنف', 'قبل', 'العرض', 'وفّر', ...(inner ? ['شراء', 'ربح'] : [])];
+        const html = `<div dir="rtl" style="font-family:${esc(st.print_font_family || 'Tahoma')},Arial,sans-serif;color:#000;font-size:${roll ? 11 : 13}px;${roll ? '' : 'width:190mm;margin:0 auto;padding-top:8mm'}">
+            <div style="text-align:center;font-weight:800;font-size:${roll ? 15 : 20}px">${esc(st.shop_name || '')}</div>
+            <div style="text-align:center;font-weight:800;font-size:${roll ? 14 : 18}px;margin:1mm 0">${esc(o.name || 'عرض')}${o.mode === 'percent' ? ` · خصم ${n(o.percent)}%` : ''}</div>
+            <div style="text-align:center;margin-bottom:2mm">من <span dir="ltr">${esc(o.startsAt).replaceAll('-', '/')}</span> لحد <span dir="ltr">${esc(o.endsAt).replaceAll('-', '/')}</span>${inner ? ' · نسخة داخلية' : ''}</div>
+            <table style="width:100%;border-collapse:collapse;table-layout:fixed"><thead><tr>${head.map((h, k) => `<th style="${td};border-bottom:1.5px solid #000;text-align:${k ? 'center' : 'right'};${k ? '' : `width:${roll ? (inner ? 30 : 42) : 45}%`}">${h}</th>`).join('')}</tr></thead>
+            <tbody>${rows.map(({ i, c }) => `<tr><td style="${td}">${esc(i.name)}</td><td style="${td};text-align:center;text-decoration:line-through">${n(i.retail)}</td><td style="${td};text-align:center;font-weight:800">${n(c.op)}</td><td style="${td};text-align:center">${n(c.disc)}</td>
+                ${inner ? `<td style="${td};text-align:center">${i.cost == null ? '-' : n(i.cost)}</td><td style="${td};text-align:center;font-weight:700">${c.profit == null ? '-' : (c.profit < 0 ? 'خسارة ' : '') + n(c.profit)}</td>` : ''}</tr>`).join('')}</tbody></table>
+            <div style="text-align:center;margin-top:2mm;font-size:.9em">${rows.length} صنف · الأسعار سارية طول مدة العرض</div></div>`;
+        const base = roll ? { paper, fontFamily: st.print_font_family, fontSize: st.print_font_size, printerName: st.printer_primary, backupPrinterName: st.printer_backup, useBackupOnFailure: st.printer_backup_auto,
+            pageWidth: st.page_width_px, margins: { left: st.margin_left, right: st.margin_right, top: st.margin_top, bottom: st.margin_bottom }, settings: st } : { paper, printerName: '', margins: {}, fontFamily: st.print_font_family };
+        window.NextStorePrinter.silentPrint({ ...base, html }).catch(e => Swal.fire('تعذرت الطباعة', e.message || '', 'error'));
+    }
+    const formOffer = () => ({ name: $('fName').value, mode: mode(), percent: num($('fPercent').value), startsAt: $('fFrom').value, endsAt: $('fTo').value, items: form.items });
+
     // ===== الأزرار =====
+    $('ofPrint').onclick = () => printOffer(formOffer());
     $('ofNew').onclick = () => setForm(null);
     $('ofSave').onclick = () => save(payloadOf(form));
     $('ofSearch').addEventListener('input', drawList);
     $('ofChips').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { filter = b.dataset.f; drawList(); } });
     $('ofList').addEventListener('click', async e => {
         const b = e.target.closest('button'); if (!b) return;
-        const o = offers.find(x => x.id === +(b.dataset.edit || b.dataset.stop || b.dataset.renew || b.dataset.editrenew));
-        if (b.dataset.edit) setForm(o, false);
+        const o = offers.find(x => x.id === +(b.dataset.edit || b.dataset.stop || b.dataset.renew || b.dataset.editrenew || b.dataset.print));
+        if (b.dataset.print) printOffer(o);
+        else if (b.dataset.edit) setForm(o, false);
         else if (b.dataset.editrenew) setForm(o, true);
         else if (b.dataset.renew) {
             const days = Math.max(0, Math.round((new Date(o.endsAt) - new Date(o.startsAt)) / 864e5));

@@ -18,13 +18,13 @@ class OffersController extends Controller
     {
         $today = now()->toDateString();
         $items = DB::table('offer_items as i')->join('items as p', 'p.id', '=', 'i.item_id')
-            ->get(['i.offer_id', 'i.item_id', 'i.offer_price', 'p.name', 'p.barcode', 'p.retail_price'])->groupBy('offer_id');
+            ->get(['i.offer_id', 'i.item_id', 'i.offer_price', 'p.name', 'p.barcode', 'p.retail_price', 'p.unit', DB::raw('CASE WHEN p.avg_cost > 0 THEN p.avg_cost ELSE p.last_buy_price END as cost')])->groupBy('offer_id');
         $offers = DB::table('offers')->orderByDesc('id')->limit(500)->get()->map(fn ($o) => [
             'id' => (int) $o->id, 'name' => $o->name, 'mode' => $o->mode, 'percent' => (float) $o->percent,
             'startsAt' => $o->starts_at, 'endsAt' => $o->ends_at, 'createdBy' => $o->created_by, 'renewedFrom' => $o->renewed_from,
             'status' => $o->stopped_at ? 'stopped' : ($o->ends_at < $today ? 'ended' : ($o->starts_at > $today ? 'scheduled' : 'active')),
             'items' => ($items[$o->id] ?? collect())->map(fn ($i) => ['id' => (int) $i->item_id, 'name' => $i->name, 'barcode' => $i->barcode,
-                'retail' => (float) $i->retail_price, 'price' => $i->offer_price !== null ? (float) $i->offer_price : null])->values(),
+                'retail' => (float) $i->retail_price, 'cost' => \App\Support\PosAuth::seesCost() ? (float) $i->cost : null, 'unit' => $i->unit, 'price' => $i->offer_price !== null ? (float) $i->offer_price : null])->values(),
         ]);
         return response()->json(['offers' => $offers, 'today' => $today]);
     }

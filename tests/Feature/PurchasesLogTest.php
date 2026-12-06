@@ -181,4 +181,35 @@ class PurchasesLogTest extends TestCase
         (include database_path('migrations/2026_12_17_000000_fix_purchase_item_units.php'))->up();
         $this->assertSame('weight', DB::table('purchase_invoice_items')->where('id', $line->id)->value('quantity_type'));
     }
+
+    public function test_log_opens_on_the_current_shift_and_steps_to_the_previous_one(): void
+    {
+        $old = (int) $this->buy(['supplierId' => 'cash-supplier', 'paymentType' => 'cash', 'paid' => 0, 'source' => 'drawer'])['id'];
+        $this->travel(2)->minutes();
+        DB::table('pos_shifts')->where('id', $first = $this->shiftId)->update(['status' => 'closed', 'ended_at' => now()]);
+        $this->travel(1)->minutes();
+        $this->shiftId = DB::table('pos_shifts')->insertGetId(['uuid' => (string) Str::uuid(), 'shift_no' => 2, 'status' => 'open', 'shift_date' => now()->toDateString(),
+            'started_at' => now(), 'started_time_label' => '-', 'started_by_name' => 'مدير', 'created_at' => now(), 'updated_at' => now()]);
+        $this->travel(1)->minutes();
+        $new = (int) $this->buy(['supplierId' => 'cash-supplier', 'paymentType' => 'cash', 'paid' => 0, 'source' => 'drawer'])['id'];
+
+        $cur = $this->as()->getJson('/api/logs/purchases?shift=open')->assertOk();
+        $this->assertSame([$new], $cur->collect('rows')->pluck('id')->all());
+        $this->assertSame([2, $first, null], [$cur->json('shift.no'), $cur->json('shift.prev'), $cur->json('shift.next')]);
+        $prev = $this->as()->getJson('/api/logs/purchases?shift=' . $first)->assertOk();
+        $this->assertSame([$old], $prev->collect('rows')->pluck('id')->all());
+        $this->assertSame([null, $this->shiftId], [$prev->json('shift.prev'), $prev->json('shift.next')]);
+        $this->assertCount(2, $this->as()->getJson('/api/logs/purchases')->json('rows')); // بالتاريخ زي الأول
+    }
+
+    public function test_credit_paid_cannot_pass_invoice_total_and_stock_has_no_float_dust(): void
+    {
+        $sup = $this->as()->postJson('/api/suppliers/save', ['contact' => 'مورد'])->json('supplier.id');
+        $this->as()->postJson('/api/purchases/save', ['supplierId' => $sup, 'paymentType' => 'credit', 'paid' => 250, 'source' => 'drawer', 'paymentMethod' => 'cash', 'date' => now()->toDateString(),
+            'items' => [['product' => ['id' => $this->item, 'name' => 'سكر', 'barcode' => '555'], 'quantity' => 10, 'cost' => 20, 'sell' => 30]]])->assertStatus(422);
+        $this->assertSame(0, DB::table('purchase_invoices')->count());
+        $this->buy(['supplierId' => $sup, 'paymentType' => 'credit', 'paid' => 200, 'source' => 'drawer']); // = الإجمالي بالظبط مقبول
+        foreach (range(1, 10) as $i) \App\Support\Stock::move(\App\Models\Item::find($this->item), 0.1, 'test', 'T' . $i, '');
+        $this->assertSame('11', rtrim(rtrim(number_format((float) DB::table('items')->value('qty'), 10, '.', ''), '0'), '.'));
+    }
 }

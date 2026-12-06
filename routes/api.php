@@ -32,6 +32,16 @@ Route::middleware(['hq', 'cloud.token', 'throttle:120,1'])->prefix('/cloud/web')
     Route::post('/shop', [\App\Http\Controllers\CloudSyncController::class, 'webShopSave']);
     Route::post('/order', [\App\Http\Controllers\CloudSyncController::class, 'webOrder']);
     Route::get('/receipt/{id}', [\App\Http\Controllers\CloudSyncController::class, 'webReceipt'])->whereNumber('id');
+    Route::get('/cats', [\App\Http\Controllers\Cloud\BranchStoreController::class, 'cats']);
+    Route::get('/cat-items', [\App\Http\Controllers\Cloud\BranchStoreController::class, 'catItems']);
+    Route::get('/cat-map', [\App\Http\Controllers\Cloud\BranchStoreController::class, 'catMap']);
+    Route::post('/item-fix', [\App\Http\Controllers\Cloud\BranchStoreController::class, 'itemFix']);
+    Route::post('/cat-rename', [\App\Http\Controllers\Cloud\BranchStoreController::class, 'catRename']);
+    Route::post('/cat-image', [\App\Http\Controllers\Cloud\BranchStoreController::class, 'catImage']);
+    Route::post('/upload', [\App\Http\Controllers\Cloud\BranchStoreController::class, 'upload']);
+    Route::get('/products', [\App\Http\Controllers\Cloud\BranchProductsController::class, 'items']);
+    Route::post('/products-link', [\App\Http\Controllers\Cloud\BranchProductsController::class, 'link']);
+    Route::post('/products-update', [\App\Http\Controllers\Cloud\BranchProductsController::class, 'update']);
 });
 
 // جاهزية المتجر الإلكتروني: نفس الهيكل تحت store و ecommerce بـ api_token

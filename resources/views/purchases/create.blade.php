@@ -111,6 +111,7 @@
 <script src="/vendor/sweetalert2/sweetalert2.all.min.js"></script>
 <script src="/js/nextstore-supplier-add.js"></script>
 <script src="/js/nextstore-item-form.js"></script>
+<script src="/js/nextstore-drafts.js"></script>
     <script src="/js/nextstore-search.js"></script>
     <script>
 (() => {
@@ -120,11 +121,14 @@
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const num = v => window.NSNum ? NSNum.parse(v) : parseFloat(digits(v).replace(/[٫،]/g, '.').replace(/,/g, '.').replace(/[^\d.\-]/g, '')) || 0; // 1,5 و ١٫٥ = واحد ونص (كانت بتتقري 15)
     const money = v => (Math.round(v * 100) / 100).toFixed(2);
+    const q3 = v => +(+v || 0).toFixed(3), n2 = v => +(+v || 0).toFixed(2); // الكمية لـ 3 أرقام والفلوس لـ 2 (من غير 12.958333 تملا الخانة)
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const products = @json($initialProducts).map(p => ({ ...p, _k: norm(p.name + ' ' + p.barcode + ' ' + (p.altBarcodes || '')) }));
     const qtyOf = r => r.n * r.f, line = r => Math.max(0, qtyOf(r) * r.cost - r.disc);
     let suppliers = @json($initialSuppliers).map(s => ({ id: s.id, code: s.code, name: s.company || s.contact, phone: s.phone, isCash: s.isCash, balance: s.balance || 0 }));
     let supplier = null, rows = [], editingId = null, hits = [], hitIdx = 0, supHits = [], supIdx = 0;
+    const DKEY = 'ns.purDraft'; let draftId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+    const NSPurToast = t => Swal.isVisible() || Swal.fire({ toast: true, position: 'top', icon: 'warning', title: t, timer: 2200, showConfirmButton: false });
     window.nsDirty = () => rows.length > 0;
     const EMPTY = '<tr><td colspan="9" class="text-muted py-5">ابحث عن صنف وأضفه للفاتورة — الصنف هيتسجل على المورد المختار</td></tr>';
 
@@ -144,7 +148,7 @@
     function openSup() { $('supOverlay').style.display = 'flex'; $('supSearch').value = ''; renderSup(); $('supSearch').focus(); }
     function closeSup() { $('supOverlay').style.display = 'none'; }
     function pickSup(s) {
-        supplier = s; $('supName').textContent = s.name; $('supBox').classList.add('ok'); closeSup();
+        supplier = s; $('supName').textContent = s.name; $('supBox').classList.add('ok'); closeSup(); keep();
         $('supBal').textContent = s.isCash ? 'نقدي' : `${money(Math.abs(s.balance))} ${s.balance > 0 ? 'علينا' : s.balance < 0 ? 'لنا' : ''}`;
         $('payType').querySelector('[value="credit"]').disabled = !!s.isCash; // المورد النقدي ما عليهوش آجل
         if (!editingId || s.isCash) { $('payType').value = s.isCash ? 'cash' : 'credit'; totals(); } // مورد حقيقي ← آجل افتراضياً
@@ -173,7 +177,7 @@
         hits = products.filter(p => words.every(w => p._k.includes(w))).sort((a, b) => rank(a) - rank(b)).slice(0, 60); hitIdx = 0;
         $('results').style.display = 'block';
         $('results').innerHTML = hits.length ? '<div class="gt hd"><span class="s">الصنف</span><span>الباركود</span><span>الرصيد</span><span>سعر الشراء</span><span>سعر البيع</span></div>'
-            + hits.map((p, i) => `<div class="gt ${i ? '' : 'on'}" data-i="${i}"><span title="${esc(p.name)}">${esc(p.name)}</span><span class="n">${esc(p.barcode || '—')}</span><span class="n ${+p.stock <= 0 ? 'neg' : ''}">${+p.stock}</span><span class="n">${money(p.lastPurchasePrice || 0)}</span><span class="n">${money(p.salePrice || 0)}</span></div>`).join('')
+            + hits.map((p, i) => `<div class="gt ${i ? '' : 'on'}" data-i="${i}"><span title="${esc(p.name)}">${esc(p.name)}</span><span class="n">${esc(p.barcode || '—')}</span><span class="n ${+p.stock <= 0 ? 'neg' : ''}">${q3(p.stock)}</span><span class="n">${money(p.lastPurchasePrice || 0)}</span><span class="n">${money(p.salePrice || 0)}</span></div>`).join('')
             : '<div class="text-muted" style="padding:10px 12px;font-weight:500">لا توجد أصناف مطابقة — اضغط Enter أو F4 لتسجيل صنف جديد</div>';
     }
     // صنف مش موجود ← نفس نافذة تسجيل الصنف بتاعة المخزن، وبعد الحفظ بيتضاف للفاتورة
@@ -195,12 +199,12 @@
     $('results').addEventListener('click', e => { const d = e.target.closest('[data-i]'); if (d) addItem(hits[+d.dataset.i]); });
 
     function draw() {
-        $('rows').innerHTML = rows.length ? rows.map((r, i) => `<tr class="${r.ok ? 'done' : ''}"><td class="en">${r.ok ? '<i class="fas fa-check"></i>' : i + 1}</td><td class="text-start">${esc(r.p.name)}</td>
+        $('rows').innerHTML = rows.length ? rows.map((r, i) => `<tr class="${r.ok ? 'done' : ''}"><td class="en">${i + 1}</td><td class="text-start">${esc(r.p.name)}</td>
             <td>${(r.p.packs || []).length ? `<select class="form-select form-select-sm fw-bold" data-r="${i}" data-f="f"><option value="1">${esc(r.p.unit)}</option>${r.p.packs.map(u => `<option value="${+u.factor}"${+u.factor === r.f ? ' selected' : ''}>${esc(u.name)} ×${+u.factor}</option>`).join('')}</select>` : esc(r.p.unit)}
-                <small class="en text-muted d-block" id="pq${i}">${r.f > 1 ? `= ${qtyOf(r)} ${esc(r.p.unit)}` : ''}</small></td>
-            ${['n', 'cost', 'disc'].map(f => `<td><input class="form-control" data-r="${i}" data-f="${f}" value="${r[f]}" inputmode="decimal"></td>`).join('')}
+                <small class="en text-muted d-block" id="pq${i}">${r.f > 1 ? `= ${q3(qtyOf(r))} ${esc(r.p.unit)}` : ''}</small></td>
+            ${['n', 'cost', 'disc'].map(f => `<td><input class="form-control" data-r="${i}" data-f="${f}" value="${f === 'n' ? q3(r.n) : n2(r[f])}" inputmode="decimal"></td>`).join('')}
             <td><input class="form-control fw-bold" data-r="${i}" data-f="tot" value="${money(line(r))}" inputmode="decimal"></td>
-            <td><input class="form-control" data-r="${i}" data-f="sell" value="${r.sell}" inputmode="decimal"></td>
+            <td><input class="form-control" data-r="${i}" data-f="sell" value="${n2(r.sell)}" inputmode="decimal"></td>
             <td><button class="btn btn-sm text-danger" data-del="${i}"><i class="fas fa-trash"></i></button></td></tr>`).join('') : EMPTY;
         totals();
     }
@@ -211,17 +215,19 @@
         const credit = $('payType').value === 'credit';
         $('paidRow').style.display = credit ? 'flex' : 'none';
         $('sCount').textContent = rows.length; $('sSub').textContent = money(sub); $('sTotal').textContent = money(total);
+        if (credit && num($('paid').value) > total + 0.004) { $('paid').value = money(total); NSPurToast(`المدفوع ما ينفعش يعدّي إجمالي الفاتورة (${money(total)})`); } // آجل: أقصاه الإجمالي
         $('sRemain').textContent = money(credit ? Math.max(0, total - Math.min(total, num($('paid').value))) : 0);
+        keep();
         return total;
     }
     $('rows').addEventListener('input', e => {
         const f = e.target.dataset.f; if (!f) return;
         const i = +e.target.dataset.r, r = rows[i], cell = k => document.querySelector(`[data-r="${i}"][data-f="${k}"]`);
-        if (r.ok) { r.ok = false; e.target.closest('tr').classList.remove('done'); e.target.closest('tr').cells[0].textContent = i + 1; }
+        if (r.ok) { r.ok = false; e.target.closest('tr').classList.remove('done'); }
         if (f === 'f') { r.f = num(e.target.value) || 1; return draw(); }
-        if (f === 'tot') { r.cost = qtyOf(r) > 0 ? Math.round((num(e.target.value) + r.disc) / qtyOf(r) * 10000) / 10000 : r.cost; cell('cost').value = r.cost; } // الإجمالي ← سعر القطعة
+        if (f === 'tot') { r.cost = qtyOf(r) > 0 ? Math.round((num(e.target.value) + r.disc) / qtyOf(r) * 10000) / 10000 : r.cost; cell('cost').value = n2(r.cost); } // الإجمالي ← سعر القطعة (بيتحفظ بدقته وبيتعرض مقرّب)
         else { r[f] = num(e.target.value); cell('tot').value = money(line(r)); }
-        $('pq' + i).textContent = r.f > 1 ? `= ${qtyOf(r)} ${r.p.unit}` : ''; totals();
+        $('pq' + i).textContent = r.f > 1 ? `= ${q3(qtyOf(r))} ${r.p.unit}` : ''; totals();
     });
     $('rows').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { rows.splice(+b.dataset.del, 1); draw(); } });
     ['invDisc', 'invExtra', 'payType', 'paid', 'discMode'].forEach(id => $(id).addEventListener('input', totals));
@@ -281,23 +287,23 @@
         $('btnSave').disabled = true;
         try {
             const res = await fetch('/api/purchases/save', {
-                method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Idempotency-Key': 'pur-' + draftId }, // نفس المفتاح لو اتبعتت تاني بعد فصل = مرة واحدة
                 body: JSON.stringify({
                     id: editingId, paperNumber: $('paperNo').value || null, date: $('invDate').value, supplierId: supplier.id, supplier: supplier.name,
                     paymentType: $('payType').value, paymentMethod: $('payMethod').value, source: $('source').value,
-                    invoiceDiscount: Math.round(discAmount(rows.reduce((a, r) => a + line(r), 0)) * 100) / 100, invoiceExtra: num($('invExtra').value), paid: credit ? num($('paid').value) : total,
+                    invoiceDiscount: Math.round(discAmount(rows.reduce((a, r) => a + line(r), 0)) * 100) / 100, invoiceExtra: num($('invExtra').value), paid: credit ? Math.min(total, num($('paid').value)) : total,
                     items: rows.map(r => ({ product: { id: r.p.id, name: r.p.name, category: r.p.category, barcode: r.p.barcode, unit: r.p.unit, quantityType: r.p.quantityType, description: r.p.description }, quantity: qtyOf(r), cost: r.cost, discount: r.disc, sell: r.sell, originalSell: r.p.salePrice, packs: r.packs || undefined })),
                 }),
             });
             const out = await res.json();
             if (!res.ok) return Swal.fire('تعذر الحفظ', out.message || Object.values(out.errors || {}).flat().join(' - ') || 'خطأ', 'error');
-            await Swal.fire({ icon: 'success', title: 'تم حفظ الفاتورة', timer: 1200, showConfirmButton: false });
+            drop(); await Swal.fire({ icon: 'success', title: 'تم حفظ الفاتورة', timer: 1200, showConfirmButton: false });
             // أسعار العملاء الخاصة اللي بقت أقل من التكلفة بعد الشراء ده (الميزة مقفولة ← فاضي)
             const low = await fetch('/api/pos/customer-prices/below-cost?items=' + rows.map(r => r.p.id).join(','), { headers: { Accept: 'application/json' } }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
             if ((low.rows || []).length) await Swal.fire({ icon: 'warning', title: `${low.rows.length} سعر خاص لعملاء بقى أقل من التكلفة`, confirmButtonText: 'تمام',
                 html: `<div style="max-height:300px;overflow:auto"><table class="table table-sm fw-bold text-start"><tr><th>العميل</th><th>الصنف</th><th>سعره</th><th>التكلفة</th></tr>${low.rows.map(x => `<tr><td>${esc(x.customer)}</td><td>${esc(x.item)}</td><td class="en text-danger">${money(x.price)}</td><td class="en">${money(x.cost)}</td></tr>`).join('')}</table></div><small class="text-muted fw-bold">عدّل سعرهم من شاشة البيع (عدّل السعر ← "سعر دايم").</small>` });
             location.href = '/purchases/create';
-        } catch (e) { Swal.fire('خطأ', 'تعذر الاتصال بالسيرفر', 'error'); }
+        } catch (e) { Swal.fire('الفاتورة ما اتحفظتش', 'مفيش اتصال بالجهاز الرئيسي. الفاتورة محفوظة على الجهاز ده ومش هتضيع، اضغط حفظ تاني أول ما الشبكة ترجع.', 'warning'); }
         finally { $('btnSave').disabled = false; }
     }
     $('btnSave').onclick = save;
@@ -337,7 +343,30 @@
         $('payMethod').value = inv.paymentMethod === 'credit' ? 'cash' : inv.paymentMethod; $('source').value = inv.source;
         rows = inv.items.map(i => ({ p: products.find(p => String(p.id) === String(i.product.id)) || i.product, n: i.quantity, f: 1, cost: i.cost, disc: i.discount, sell: i.sell })); draw();
     });
-    else setTimeout(openSup, 200);
+    else restore().then(back => back || setTimeout(openSup, 200));
+
+    /* الفاتورة المفتوحة بتتحفظ على الجهاز ده مع كل تغيير (فصل الشبكة/الكهربا ما يضيّعهاش):
+       Electron = ملف على الهارد (NSDrafts بـ pur-)، والمتصفح localStorage */
+    function snap() {
+        return { id: 'pur-' + draftId, kind: 'purchase', at: new Date().toISOString(), editingId, supplier, rows: rows.map(r => ({ ...r, p: { ...r.p, _k: undefined } })),
+            f: Object.fromEntries(['paperNo', 'invDate', 'invDisc', 'invExtra', 'payType', 'paid', 'payMethod', 'source', 'discMode'].map(k => [k, $(k).value])) };
+    }
+    function keep() { clearTimeout(keep.t); keep.t = setTimeout(() => { if (!rows.length && !supplier) return; const d = snap();
+        try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch (e) {} if (window.NSDrafts) NSDrafts.save(d.id, d); }, 250); }
+    function drop() { clearTimeout(keep.t); localStorage.removeItem(DKEY); if (window.NSDrafts) NSDrafts.remove('pur-' + draftId); }
+    async function restore() {
+        let d = null; try { d = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
+        if (window.NSDrafts && NSDrafts.purchase) { const f = await NSDrafts.purchase(); if (f && (!d || f.at > d.at)) d = f; }
+        if (!d || !(d.rows || []).length) return false;
+        const ok = await Swal.fire({ title: 'فيه فاتورة مشتريات ما اتحفظتش', icon: 'info', confirmButtonText: 'رجّعها', confirmButtonColor: '#119744', showDenyButton: true, denyButtonText: 'امسحها', allowOutsideClick: false,
+            html: `${esc(d.supplier ? d.supplier.name : 'من غير مورد')} · ${d.rows.length} صنف<br><small class="text-muted en">${esc(new Date(d.at).toLocaleString('en-GB'))}</small>` });
+        if (!ok.isConfirmed) { draftId = String(d.id).replace(/^pur-/, ''); drop(); draftId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()); return false; }
+        draftId = String(d.id).replace(/^pur-/, ''); editingId = d.editingId || null; if (editingId) $('codeLbl').textContent = 'تعديل';
+        Object.entries(d.f || {}).forEach(([k, v]) => { if ($(k)) $(k).value = v; });
+        if (d.supplier) { supplier = d.supplier; $('supName').textContent = supplier.name; $('supBox').classList.add('ok'); $('payType').querySelector('[value="credit"]').disabled = !!supplier.isCash; if (supplier.isCash) $('payType').value = 'cash'; }
+        rows = d.rows.map(r => ({ ...r, p: { ...r.p, _k: norm(r.p.name + ' ' + r.p.barcode + ' ' + (r.p.altBarcodes || '')) } })); draw(); $('itemSearch').focus();
+        return true;
+    }
 })();
 </script>
     <script src="/js/nextstore-nav.js"></script>

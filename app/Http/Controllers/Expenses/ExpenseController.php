@@ -158,7 +158,7 @@ class ExpenseController extends Controller
             'updatedAt' => $exp->updated_time_label ?: ($exp->updated_at ? $exp->updated_at->format('Y/m/d h:iA') : $fallbackTime),
             'updatedBy' => $exp->updated_by ?: 'مدير الفرع',
             'shiftName' => $exp->shift_name ?: 'مدير الفرع // 06:00AM',
-            'shiftOpen' => (bool) $exp->shift_open,
+            'shiftOpen' => !\App\Support\ShiftLock::closed($exp->created_at),
             'deleted' => $exp->trashed(),
         ];
     }
@@ -228,11 +228,8 @@ class ExpenseController extends Controller
 
             if ($editingId) {
                 $expense = Expense::withTrashed()->lockForUpdate()->findOrFail($editingId);
-                if ($expense->trashed() || !$expense->shift_open) {
-                    return response()->json([
-                        'message' => 'لا يمكن تعديل هذا المصروف لأن الوردية الخاصة به قد تم إغلاقها أو أنه محذوف.'
-                    ], 422);
-                }
+                if ($expense->trashed()) return response()->json(['message' => 'المصروف ده محذوف.'], 422);
+                if ($locked = \App\Support\ShiftLock::guard($expense->created_at, null, 'المصروف ده')) return $locked;
 
                 $expense->update([
                     'expense_date' => $data['date'],
@@ -279,11 +276,7 @@ class ExpenseController extends Controller
     {
         return DB::transaction(function () use ($id) {
             $expense = Expense::findOrFail($id);
-            if (!$expense->shift_open) {
-                return response()->json([
-                    'message' => 'لا يمكن حذف مصروف في وردية مغلقة!'
-                ], 422);
-            }
+            if ($locked = \App\Support\ShiftLock::guard($expense->created_at, null, 'المصروف ده')) return $locked;
 
             $expense->update(['is_synced' => false]);
             $expense->delete();

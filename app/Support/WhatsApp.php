@@ -147,6 +147,19 @@ class WhatsApp
         self::push(['kind' => 'invoice', 'order_no' => $invoice->order_no, 'to' => $to ?: 'SELF', 'customer_name' => $invoice->customer_name, 'message' => $msg, 'owner_fallback' => $owner, 'delay_sec' => $delaySec]);
     }
 
+    /** طلب الموقع اتلغى: رسالة للعميل بالسبب (العميل بيشوفه كمان في صفحة طلبه) */
+    public static function siteCancel(object $o, string $reason): void
+    {
+        $s = SystemSettings::all();
+        if (!($to = self::phone($o->phone)) || (!self::enabled() && !self::appMode())) return;
+        $store = $s['whatsapp_store_name'] ?: ($s['shop_name'] ?? 'NextStore');
+        self::push(['kind' => 'site_cancel', 'order_no' => $o->order_no ?? $o->code, 'to' => $to, 'customer_name' => $o->name,
+            'message' => "*{$store}*
+أهلاً {$o->name}، للأسف طلبك من الموقع رقم " . ($o->order_no ?? $o->code) . " اتلغى.
+السبب: {$reason}
+لو عندك أي سؤال ابعتلنا هنا."]);
+    }
+
     /** رابط الجروب لو العميل لسه ما خدهوش 5 مرات (والعدّاد بيزيد ذرياً) */
     public static function groupFor($customerId): string
     {

@@ -9,6 +9,7 @@ use App\Support\PosAuth;
 use App\Support\RemoteOrders;
 use App\Support\SecurityAlert;
 use App\Support\SiteOrders;
+use App\Support\WhatsApp;
 use App\Support\SystemSettings;
 use App\Support\WebShop;
 use Illuminate\Http\Request;
@@ -87,10 +88,14 @@ class BranchSiteController extends Controller
             $set += ['items' => json_encode($items, JSON_UNESCAPED_UNICODE), 'subtotal' => $sub, 'total' => round($sub + (float) $o->delivery, 2)];
         }
         if (isset($d['status'])) $set['status'] = $d['status'];
+        if (!$o->seen_at && isset($d['status'])) $set['seen_at'] = now(); // استلام من القايمة من غير ما يتفتح
         if (array_key_exists('note', $d)) $set['status_note'] = $d['note'];
         DB::table('site_orders')->where('id', $id)->update($set);
         $res = SiteOrders::push(DB::table('site_orders')->find($id), array_filter(['message' => $d['message'] ?? null, 'pay' => $d['pay'] ?? null]));
-        if (($d['status'] ?? '') === 'cancelled') SecurityAlert::raise('site_order_cancel', 'إلغاء طلب من الموقع ' . $o->code, ['السبب' => $d['note']], (float) $o->total, $o->code, 'info');
+        if (($d['status'] ?? '') === 'cancelled') {
+            SecurityAlert::raise('site_order_cancel', 'إلغاء طلب من الموقع ' . $o->code, ['السبب' => $d['note']], (float) $o->total, $o->code, 'info');
+            WhatsApp::siteCancel($o, (string) $d['note']);
+        }
         abort_if(!$res['ok'] && empty($res['offline']), 422, $res['message'] ?? '');
         return response()->json(['ok' => true, 'message' => $res['ok'] ? 'اتحفظ واتبعت للموقع' : $res['message']] + $this->show($id)->getData(true));
     }
@@ -100,16 +105,7 @@ class BranchSiteController extends Controller
     {
         $o = $this->find($id);
         abort_if($o->invoice_id, 422, 'الفاتورة اتسجلت قبل كده (' . $o->invoice_no . ').');
-        abort_if(in_array($o->status, ['done', 'cancelled'], true), 422, 'الطلب ده اتقفل.');
-        $c = DB::table('customers')->whereNull('deleted_at')->where('phone1', $o->phone)->first(['id']);
-        $lines = array_map(fn ($l) => ['item' => $l['i'], 'name' => $l['name'], 'qty' => $l['q'], 'price' => $l['price']], json_decode($o->items, true) ?: []);
-        $note = 'طلب الموقع ' . ($o->order_no ?: $o->code) . ' · ' . (WebShop::PAY[$o->pay_method] ?? '') . ($o->pay_status === 'confirmed' ? ' (اتأكد)' : '');
-        [$res, $invoiceId] = DB::transaction(function () use ($o, $c, $lines, $note) {
-            $out = RemoteOrders::siteSale(['lines' => $lines, 'customer' => $c->id ?? null, 'name' => $o->name, 'phone' => $o->phone, 'address' => $o->address,
-                'delivery' => true, 'zone' => $o->zone, 'fee' => (float) $o->delivery, 'notes' => $note], 'site-' . $o->remote_id, PosAuth::name(), $o->order_no);
-            if ($out[0]['ok']) DB::table('site_orders')->where('id', $o->id)->update(['invoice_id' => $out[1], 'invoice_no' => $out[0]['number'], 'status' => 'out', 'updated_at' => now()]);
-            return $out;
-        });
+        [$res, $invoiceId] = SiteOrders::invoice($o);
         abort_unless($res['ok'], 422, $res['message'] ?? 'تعذر تسجيل الفاتورة.');
         $push = SiteOrders::push(DB::table('site_orders')->find($id));
         return response()->json(['ok' => true, 'message' => 'اتسجلت الفاتورة ' . $res['number'] . ($push['ok'] ? '' : ' · ' . $push['message']), 'receipt' => RemotePrintController::receipt((int) $invoiceId),
@@ -120,8 +116,10 @@ class BranchSiteController extends Controller
     public function print(int $id)
     {
         $o = $this->find($id);
+        request()->boolean('receive') && SiteOrders::receive($id) && SiteOrders::push($this->find($id)); // "استلام وطباعة"
+        $o = $this->find($id);
         return response()->json(['receipt' => $o->invoice_id ? RemotePrintController::receipt((int) $o->invoice_id) : SiteOrders::slip($o),
-            'title' => $o->invoice_id ? 'طلب من الموقع' : 'طلب من الموقع - تجهيز', 'settings' => SystemSettings::all()]);
+            'title' => $o->invoice_id ? 'طلب من الموقع' : 'طلب من الموقع - تجهيز', 'settings' => SystemSettings::all()] + (request()->boolean('receive') ? $this->show($id)->getData(true) : []));
     }
 
     public function receipt(int $id)
@@ -152,14 +150,39 @@ class BranchSiteController extends Controller
     {
         $r = rescue(fn () => SiteOrders::hq('get', '/shop'), null, false);
         abort_unless($r && $r->successful(), 422, $r ? ($r->json('message') ?: 'الموقع رفض الطلب.') : 'مش قادر أوصل للموقع، اتأكد من النت.');
-        return response()->json($r->json() + ['on_arrival' => SystemSettings::get('site_on_arrival', 'notify')]);
+        return response()->json($r->json() + ['on_arrival' => SystemSettings::get('site_on_arrival', 'notify'), 'base' => rtrim((string) config('license.server'), '/')]);
+    }
+
+    /** التصنيفات وصورها واللوجو والبانرات: نفس إدارة موقع التاجر على سيرفر المالك */
+    public function web(Request $r, string $op)
+    {
+        abort_unless(in_array($op, ['cats', 'cat-items', 'item-fix', 'cat-rename', 'cat-image', 'upload', 'products', 'products-link', 'products-update'], true), 404);
+        $get = $r->isMethod('get');
+        $res = rescue(fn () => SiteOrders::hq($get ? 'get' : 'post', '/' . $op, ($get ? $r->query() : $r->except('file')) + ['by' => PosAuth::name()], $r->file('file')), null, false);
+        abort_unless($res, 422, 'مش قادر أوصل للموقع، اتأكد من النت.');
+        abort_unless($res->successful(), 422, collect($res->json('errors'))->flatten()->first() ?: ($res->json('message') ?: 'الموقع رفض الطلب.'));
+        if ($op === 'item-fix' && $r->filled('category')) SiteOrders::unifyCats([[(int) $r->input('item'), (string) $r->input('category')]]); // إحنا الكاشير: القسم بيتغير هنا على طول
+        return response()->json($res->json());
+    }
+
+    /** توحيد أقسام الكاشير على أقسام الموقع: كل صنف بياخد قسمه في الموقع (القسم بيتعمل لو مش موجود). auto = أول مرة بس */
+    public function unify(Request $r)
+    {
+        $flag = 'site-cats-unified.json';
+        if ($r->boolean('auto') && \Illuminate\Support\Facades\Storage::exists($flag)) return response()->json(['skipped' => true]);
+        $res = rescue(fn () => SiteOrders::hq('get', '/cat-map', []), null, false);
+        abort_unless($res && $res->successful(), 422, $res ? ($res->json('message') ?: 'الموقع رفض الطلب.') : 'مش قادر أوصل للموقع، اتأكد من النت.');
+        [$moved, $made] = SiteOrders::unifyCats($res->json('map') ?? []);
+        \Illuminate\Support\Facades\Storage::put($flag, json_encode(['at' => now()->toDateTimeString(), 'moved' => $moved, 'made' => $made, 'by' => PosAuth::name()]));
+        if ($moved || $made) \App\Support\SecurityAlert::raise('item_edit_site', 'توحيد أقسام الكاشير مع الموقع', ['أصناف اتنقلت' => $moved, 'أقسام جديدة' => $made, 'بواسطة' => PosAuth::name()], null, null, 'info');
+        return response()->json(['moved' => $moved, 'made' => $made, 'message' => $moved || $made ? "اتوحّدت الأقسام: {$moved} صنف اتنقل" . ($made ? " و{$made} قسم جديد اتعمل في الكاشير" : '') : 'أقسام الكاشير زي الموقع بالظبط']);
     }
 
     public function saveSettings(Request $r)
     {
         if ($r->has('on_arrival')) SystemSettings::putMany(['site_on_arrival' => $r->input('on_arrival') === 'print' ? 'print' : 'notify']);
         if (!$r->has('name')) return response()->json(['message' => 'اتحفظ']);
-        $res = rescue(fn () => SiteOrders::hq('post', '/shop', $r->except(['on_arrival', 'banners'])), null, false);
+        $res = rescue(fn () => SiteOrders::hq('post', '/shop', $r->except(['on_arrival'])), null, false); // البانرات بتتبعت بس من صفحة الشكل
         abort_unless($res, 422, 'مش قادر أوصل للموقع، اتأكد من النت.');
         abort_unless($res->successful(), 422, collect($res->json('errors'))->flatten()->first() ?: ($res->json('message') ?: 'الموقع رفض الحفظ.'));
         return response()->json($res->json() + ['on_arrival' => SystemSettings::get('site_on_arrival', 'notify')]);

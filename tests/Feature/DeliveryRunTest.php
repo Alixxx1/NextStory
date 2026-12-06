@@ -109,6 +109,21 @@ class DeliveryRunTest extends TestCase
         $get('shift=open&rider_id=1')->assertJsonPath('summary.0.orders', 2);
     }
 
+    /** الطلعات: رقم لكل طيار في يومه، والبحث برقم الطلب أو كود الطيار المطبوع */
+    public function test_runs_are_numbered_per_rider_per_day_and_searchable_by_order(): void
+    {
+        $rider = $this->user()->postJson('/api/pos/riders/save', ['name' => 'إسلام', 'default_commission' => 5])->assertOk()->json('rider.id');
+        $a = $this->sale('توصيل', 1); $b = $this->sale('توصيل', 1); $c = $this->sale('توصيل', 1);
+        $this->user()->postJson('/api/pos/dispatch', ['rider_id' => $rider, 'orders' => [['id' => $a['id']], ['id' => $b['id']]]])->assertOk();
+        $this->user()->postJson('/api/pos/dispatch', ['rider_id' => $rider, 'orders' => [['id' => $c['id']]]])->assertOk();
+        $runs = $this->user()->getJson('/api/pos/dispatch/runs?date=' . now()->toDateString())->assertOk()->json('runs');
+        $this->assertSame([2, 1], array_column($runs, 'trip'));
+        $find = fn ($q) => $this->user()->getJson('/api/pos/dispatch/runs?order=' . $q)->assertOk()->json('runs');
+        $this->assertSame([1], array_column($find($b['no']), 'trip'));
+        $this->assertSame([2], array_column($find('99' . str_pad($c['no'], 8, '0', STR_PAD_LEFT)), 'trip'));
+        $this->assertSame([], $find('987654'));
+    }
+
     /** الفاتورة برقمها بس: كان ممكن تتفتح فاتورة تانية الـ id بتاعها نفس الرقم */
     public function test_return_screen_opens_the_invoice_with_that_number_only(): void
     {

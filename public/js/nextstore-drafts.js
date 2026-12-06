@@ -14,7 +14,9 @@
     const D = window.NSDrafts = {
         save: (id, draft) => id && queue(() => api ? api.draftSave(id, JSON.stringify(draft)) : lsPut({ ...lsAll(), [id]: draft })),
         remove: id => id && queue(() => { if (api) return api.draftRemove(id); const o = lsAll(); delete o[id]; lsPut(o); }),
-        list: async () => { await chain; const l = api ? await api.draftList() : Object.values(lsAll()); return (l || []).filter(d => d && d.id).sort((a, b) => String(b.at).localeCompare(String(a.at))); },
+        all: async () => { await chain; const l = api ? await api.draftList() : Object.values(lsAll()); return (l || []).filter(d => d && d.id).sort((a, b) => String(b.at).localeCompare(String(a.at))); },
+        list: async () => (await D.all()).filter(d => !String(d.id).startsWith('pur-')), // فواتير البيع بس
+        purchase: async () => (await D.all()).find(d => String(d.id).startsWith('pur-')) || null, // آخر فاتورة مشتريات ما اتحفظتش
         get: async id => (await D.list()).find(d => d.id === id) || null,
 
         /** يشيل اللي اتحفظ فعلاً على السيرفر، ويرجّع الباقي */
