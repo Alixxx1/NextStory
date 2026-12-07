@@ -606,4 +606,34 @@ class WebStoreTest extends TestCase
         config(['license.store_enabled' => false]);
         $this->get($this->shop('a', '/?preview=' . WebShop::previewKey('shopa')))->assertSee('noindex', false);
     }
+
+    /** شيل الخلفية: الصورة بتروح لخدمة Python وبترجع معاينة (ولو الخدمة واقفة رسالة واضحة)، والصور المقترحة اللي اتجابت قبل كده ما بتتدوّرش تاني */
+    public function test_products_cutout_preview_and_saved_suggestions(): void
+    {
+        $this->withoutMiddleware(\App\Http\Middleware\VerifyCsrfToken::class);
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $mid = DB::table('hq_merchants')->insertGetId(['name' => 'تاجر', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('hq_stores')->where('store_uuid', 'sa')->update(['merchant_id' => $mid, 'tier' => 'cloud_pro', 'status' => 'active', 'sync_api_token' => 'tok-sa']);
+        DB::table('cloud_users')->insert(['merchant_id' => $mid, 'name' => 'boss', 'username' => 'boss', 'password' => bcrypt('secret1'), 'role' => 'owner', 'permissions' => '[]', 'created_at' => now(), 'updated_at' => now()]);
+        $this->post('/cloud/login', ['username' => 'boss', 'password' => 'secret1']);
+        $file = fn () => \Illuminate\Http\UploadedFile::fake()->image('p.jpg', 900, 600);
+
+        $mode = 'ok'; // الخدمة: شغالة ← مش لاقية منتج ← ممنوع تتكلم (البحث)
+        \Illuminate\Support\Facades\Http::fake(function ($req) use (&$mode) {
+            if ($mode === 'none') throw new \RuntimeException('ما ينفعش يدوّر تاني');
+            if ($mode === 'empty') return \Illuminate\Support\Facades\Http::response('ما لقيتش منتج واضح في الصورة', 422);
+            return \Illuminate\Support\Facades\Http::response(str_contains($req->url(), 'keep=1') ? 'KEEP' : 'JPEGBYTES', 200);
+        });
+        $this->post('/cloud/api/store/products/cutout', ['file' => $file()], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('image', 'data:image/jpeg;base64,' . base64_encode('JPEGBYTES'));
+        $this->post('/cloud/api/store/products/cutout', ['file' => $file(), 'keep' => 1], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('image', 'data:image/jpeg;base64,' . base64_encode('KEEP'));
+        $this->withToken('tok-sa')->post('http://localhost/api/cloud/web/products-cutout', ['file' => $file()], ['Accept' => 'application/json'])->assertOk(); // الفرع
+
+        $mode = 'empty';
+        $this->post('/cloud/api/store/products/cutout', ['file' => $file()], ['Accept' => 'application/json'])->assertStatus(422)->assertJsonPath('message', 'ما لقيتش منتج واضح في الصورة');
+
+        DB::table('web_ai')->insert(['store_uuid' => 'sa', 'local_id' => 3, 'candidates' => json_encode([['src' => 'مكتبتنا', 'title' => 'x']]), 'best' => 0, 'ok' => 1, 'searches' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $mode = 'none';
+        $this->postJson('/cloud/api/store/products/ai', ['id' => 3])->assertOk()->assertJsonCount(1, 'ai.cands');
+        $this->assertSame(1, (int) DB::table('web_ai')->where('local_id', 3)->value('searches'));
+    }
 }

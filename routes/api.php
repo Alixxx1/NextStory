@@ -42,6 +42,9 @@ Route::middleware(['hq', 'cloud.token', 'throttle:120,1'])->prefix('/cloud/web')
     Route::get('/products', [\App\Http\Controllers\Cloud\BranchProductsController::class, 'items']);
     Route::post('/products-link', [\App\Http\Controllers\Cloud\BranchProductsController::class, 'link']);
     Route::post('/products-update', [\App\Http\Controllers\Cloud\BranchProductsController::class, 'update']);
+    Route::post('/products-cutout', [\App\Http\Controllers\Cloud\BranchProductsController::class, 'cutout']);
+    Route::post('/products-ai', [\App\Http\Controllers\Cloud\BranchProductsController::class, 'ai']);
+    Route::post('/products-ai-choose', [\App\Http\Controllers\Cloud\BranchProductsController::class, 'aiChoose']);
 });
 
 // جاهزية المتجر الإلكتروني: نفس الهيكل تحت store و ecommerce بـ api_token

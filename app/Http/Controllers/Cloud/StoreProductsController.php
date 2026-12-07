@@ -30,4 +30,22 @@ class StoreProductsController extends StorePickController
         $this->put($s, [(int) $r->id], ['published' => true, 'picked' => true]);
         return response()->json(['url' => str_starts_with($url, '/storage/') ? $url : '/storage/' . $url, 'message' => 'اتربط واتنشر على الموقع']);
     }
+
+    /** الصور المقترحة: اللي اتجابت قبل كده بترجع على طول (البحث بفلوس)، والجديد بس لو مفيش */
+    public function ai(Request $r)
+    {
+        $s = $this->shop($r);
+        $r->validate(['id' => 'required|integer']);
+        $old = \App\Support\WebAi::view($s->store_uuid, (int) $r->id);
+        return !empty($old['ai']['cands']) && !$r->boolean('fresh') ? response()->json($old) : parent::ai($r);
+    }
+
+    /** معاينة شيل الخلفية: الصورة بترجع للصفحة، والنشر بعدين بـ link لو عجبته */
+    public function cutout(Request $r)
+    {
+        $this->shop($r);
+        $r->validate(['file' => 'required|image|mimes:jpg,jpeg,png,webp|max:15360'], ['file.image' => 'الملف لازم يكون صورة.', 'file.max' => 'الصورة أكبر من 15 ميجا.']);
+        @set_time_limit(120);
+        return response()->json(['image' => 'data:image/jpeg;base64,' . base64_encode(\App\Support\Cutout::make($r->file('file')->get(), $r->boolean('keep')))]);
+    }
 }

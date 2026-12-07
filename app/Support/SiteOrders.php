@@ -101,7 +101,7 @@ class SiteOrders
     public static function hq(string $method, string $path, array $data = [], ?\Illuminate\Http\UploadedFile $file = null)
     {
         $l = CloudSync::enabled() ?? abort(422, 'الفرع مش مربوط بالموقع (محتاج Cloud Pro).');
-        $h = Http::withToken($l['sync_token'])->acceptJson()->connectTimeout(6)->timeout($file ? 60 : 25);
+        $h = Http::withToken($l['sync_token'])->acceptJson()->connectTimeout(6)->timeout($file || str_contains($path, '-ai') ? 90 : 25); // بحث الصور وشيل الخلفية بياخدوا وقت
         $url = rtrim(config('license.server'), '/') . '/api/cloud/web' . $path;
         if ($file) return $h->attach('file', file_get_contents($file->getRealPath()), $file->getClientOriginalName())->post($url, $data);
         return $method === 'get' ? $h->get($url, $data) : $h->post($url, $data);

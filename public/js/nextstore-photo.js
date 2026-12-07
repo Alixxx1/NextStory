@@ -68,6 +68,8 @@
         const k = canvas(c.width, c.height); k.getContext('2d').drawImage(c, 0, 0); const b = cutout(k);
         return { cut: b ? square(k, b) : null, plain };
     }
+    /* raw: الصورة زي ما هي (لحد 1600) والسيرفر هو اللي بيشيل الخلفية ويقص */
+    function rawBlob(src, sw, sh) { const s = Math.min(1, 1600 / Math.max(sw, sh)), c = canvas(Math.round(sw * s), Math.round(sh * s)); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return new Promise(r => c.toBlob(r, 'image/jpeg', .9)); }
     const fileImage = (f) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('الصورة دي مش مقروءة')); i.src = URL.createObjectURL(f); });
     const pick = (capture) => new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (capture) i.capture = 'environment'; i.onchange = () => res(i.files[0] || null); i.click(); });
 
@@ -84,19 +86,25 @@
         });
     }
 
-    async function camera(name) {
+    async function camera(name, raw) {
         if (!styled) { document.head.appendChild(el(`<style>${css}</style>`)); styled = true; }
         const w = el('<div class="nsph"></div>'); document.body.appendChild(w);
         let stream = null, timer = 0;
         const stop = () => { clearInterval(timer); stream && stream.getTracks().forEach(t => t.stop()); stream = null; };
         try {
             for (;;) {
-                w.innerHTML = `<video playsinline muted autoplay></video><div class="fr none"></div><div class="tip">${name ? name + '<br>' : ''}خلّي الصنف جوه الإطار على خلفية سادة</div>
+                w.innerHTML = `<video playsinline muted autoplay></video><div class="fr none"${raw ? ' hidden' : ''}></div><div class="tip">${name ? name + '<br>' : ''}${raw ? 'قرّب من الصنف وخلّيه في النص، والخلفية بتتشال لوحدها' : 'خلّي الصنف جوه الإطار على خلفية سادة'}</div>
                     <div class="bar"><button data-x>إلغاء</button><button class="shot" data-shot aria-label="صوّر"></button><button data-file>من الصور</button></div>`;
                 const v = w.querySelector('video'), fr = w.querySelector('.fr'), tip = w.querySelector('.tip');
                 try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
-                catch (e) { stop(); w.remove(); const f = await pick(true); return f ? fromFile(f, true) : null; }
+                catch (e) { stop(); w.remove(); const f = await pick(true); return f ? (raw ? fileImage(f).then(i => rawBlob(i, i.naturalWidth, i.naturalHeight)) : fromFile(f, true)) : null; }
                 v.srcObject = stream; await v.play().catch(() => {});
+                if (raw) {
+                    const act = await new Promise(res => w.onclick = e => { const t = e.target.closest('button'); if (t) res(t.hasAttribute('data-shot') ? 'shot' : t.hasAttribute('data-file') ? 'file' : 'x'); });
+                    if (act === 'x') { stop(); w.remove(); return null; }
+                    if (act === 'file') { stop(); const f = await pick(false); if (!f) continue; w.remove(); const i = await fileImage(f); return rawBlob(i, i.naturalWidth, i.naturalHeight); }
+                    const out = await rawBlob(v, v.videoWidth, v.videoHeight); stop(); w.remove(); return out;
+                }
                 /* الإطار: مربع أو طويل حسب الصنف، أخضر جوه / أحمر برّه */
                 let tall = false, votes = 0; const sm = canvas(96, 96), sx = sm.getContext('2d', { willReadFrequently: true });
                 const place = () => { const W = v.clientWidth, H = v.clientHeight, s = Math.min(W, H) * .72, fw = tall ? s * .55 : s, fh = tall ? Math.min(H * .78, s * 1.45) : s;
@@ -137,7 +145,7 @@
     window.NSPhoto = {
         phone: isPhone,
         /* {name} ← Blob أو null لو اتلغى */
-        take: (o = {}) => isPhone ? camera(o.name) : pick(false).then(f => f ? fromFile(f, false) : null),
+        take: (o = {}) => isPhone ? camera(o.name, o.raw) : pick(false).then(f => !f ? null : o.raw ? fileImage(f).then(i => rawBlob(i, i.naturalWidth, i.naturalHeight)) : fromFile(f, false)),
         file: fromFile,
         queue: (k, blob, meta) => tx('readwrite', s => s.put({ k, blob, meta, at: Date.now() })),
         pending: () => tx('readonly', s => s.getAll()).then(r => r || []),

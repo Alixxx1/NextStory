@@ -84,6 +84,9 @@ sudo ln -sf /etc/nginx/sites-available/nextstore /etc/nginx/sites-enabled/nextst
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
 
+# شيل خلفية صور الأصناف (Python + rembg، 127.0.0.1:7071)
+bash $APP/deploy/bg/install.sh
+
 # مجدول لارافيل + نسخة احتياطية يومي (آخر 14 يوم) في /var/backups/nextstore
 sudo mkdir -p /var/backups/nextstore && sudo chown ubuntu /var/backups/nextstore
 ( { crontab -l 2>/dev/null || true; } | { grep -v nextstore || true; } ; \

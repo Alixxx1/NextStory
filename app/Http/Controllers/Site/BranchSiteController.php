@@ -156,7 +156,7 @@ class BranchSiteController extends Controller
     /** التصنيفات وصورها واللوجو والبانرات: نفس إدارة موقع التاجر على سيرفر المالك */
     public function web(Request $r, string $op)
     {
-        abort_unless(in_array($op, ['cats', 'cat-items', 'item-fix', 'cat-rename', 'cat-image', 'upload', 'products', 'products-link', 'products-update'], true), 404);
+        abort_unless(in_array($op, ['cats', 'cat-items', 'item-fix', 'cat-rename', 'cat-image', 'upload', 'products', 'products-link', 'products-update', 'products-cutout', 'products-ai', 'products-ai-choose'], true), 404);
         $get = $r->isMethod('get');
         $res = rescue(fn () => SiteOrders::hq($get ? 'get' : 'post', '/' . $op, ($get ? $r->query() : $r->except('file')) + ['by' => PosAuth::name()], $r->file('file')), null, false);
         abort_unless($res, 422, 'مش قادر أوصل للموقع، اتأكد من النت.');

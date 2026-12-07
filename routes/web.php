@@ -549,6 +549,9 @@ Route::prefix('cloud')->middleware(['hq', 'throttle:300,1'])->group(function () 
     Route::get('/api/store/products', [$pr, 'items']);
     Route::post('/api/store/products/link', [$pr, 'link'])->middleware('throttle:120,1');
     Route::post('/api/store/products/update', [$pr, 'update'])->middleware('throttle:300,1');
+    Route::post('/api/store/products/cutout', [$pr, 'cutout'])->middleware('throttle:40,1');
+    Route::post('/api/store/products/ai', [$pr, 'ai'])->middleware('throttle:60,1');
+    Route::post('/api/store/products/ai-choose', [$pr, 'aiChoose'])->middleware('throttle:120,1');
     $p = \App\Http\Controllers\Cloud\StorePickController::class;
     Route::get('/store/pick', [$p, 'view']);
     Route::get('/store/prepare', [$p, 'view']);
@@ -615,5 +618,5 @@ Route::middleware('pos.auth:pos.sales')->group(function () {
     Route::post('/api/site/settings', [$s, 'saveSettings'])->middleware(['pos.auth:settings.manage', 'throttle:30,1']);
     Route::get('/api/site/web/{op}', [$s, 'web'])->where('op', 'cats|cat-items|products');
     Route::post('/api/site/unify', [$s, 'unify'])->middleware(['pos.auth:settings.manage', 'throttle:20,1']);
-    Route::post('/api/site/web/{op}', [$s, 'web'])->where('op', 'item-fix|cat-rename|cat-image|upload|products-link|products-update')->middleware(['pos.auth:settings.manage', 'throttle:60,1']);
+    Route::post('/api/site/web/{op}', [$s, 'web'])->where('op', 'item-fix|cat-rename|cat-image|upload|products-link|products-update|products-cutout|products-ai|products-ai-choose')->middleware(['pos.auth:settings.manage', 'throttle:60,1']);
 });
